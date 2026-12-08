@@ -72,6 +72,7 @@ Hard rules, as before: never work around anti-cheat, and nothing that injects in
 | ETS2 / ATS | None. TruckersMP injects its own DLL ([TruckersMP][tmp]) | DirectInput constant force ([SCS FAQ][scs-ffb]). Not installed here | **Yes.** Since 1.42 all effects merge into one constant force. Overall gain 0–1 up to 10 N in the FAQ ([SCS FAQ][scs-ffb]); the menu goes to at least 200% ([guide][ets-bk]). `ffb_lut.sii` is capped at 1.0 ([SCS][scs-lut]) | **Yes** (candidate). Coexistence with TruckersMP **UNVERIFIED** | The game's gain first, then Pit House, then proxy | Not needed. SDK telemetry exists ([SCS][scs-sdk]) |
 | DCS World | No anti-cheat. Multiplayer servers can require an integrity check ([forum][dcs-ic]) | DirectInput ([PCGW][dcs-pcgw]) | Joysticks only, with per-module gain ([MOZA][dcs-moza]) | Not planned (not a wheel game) | n/a | n/a |
 | MSFS 2020 / 2024 | None found ([PCGW][msfs-pcgw]) | XInput pads plus sticks; joystick API **UNVERIFIED** | **No native force feedback** ([wishlist][msfs-ffb]). FFB-Bridge drives sticks from SimConnect ([forum][msfs-bridge]) | n/a | n/a | Not a wheel game. Stick force from SimConnect would be a separate project |
+| BeamNG.drive | To check on Thursday 2026-12-10 (row B in §6) | To check. It is installed on the dev PC, so its imports can be read | To check | To check | To check | To check |
 
 **Local check (2026-12-08).** I read the import tables of `SnowRunner.exe`, `acs.exe`, `arma3_x64.exe`, `EliteDangerous64.exe`, `X4.exe` and `StarCitizen.exe` on the dev PC.
 - All six import `DINPUT8.dll` by name and contain `DirectInput8Create`. So a game-folder proxy would load in SnowRunner and Assetto Corsa, the two proxy candidates installed here.
@@ -371,6 +372,7 @@ Sizes are for one person, including testing on the R3:
 | 7 | **War Thunder tank mod** | S–M | 5, live field check | Allowed data at a usable rate |
 | 8 | **Input-only extras** for Star Citizen and Arma 3 (friction, soft lock) | S | 5 | Same code, two games |
 | 9 | Arma 3 telemetry | M or L | decision 1 | Only after you decide |
+| B | **BeamNG.drive**, scheduled for **Thursday 2026-12-10, 20:00**. Fill in its row in §2. Then add it to Preflight's library the way Assetto Corsa was added: triple screen, wheel guide, head tracking and controller chips. | S–M | — | You asked for it. It is installed here, so it can be tested in game the same evening. |
 | — | Not planned: vJoy passthrough, add-on effects for AC/ETS2, any SnowRunner/RoadCraft telemetry, DCS/MSFS | — | — | §3.4, §5.5, §5.6 |
 
 **Total for 0–8:** about 16 working days of estimates, so 3–5 weeks with slack for testing on the R3.
