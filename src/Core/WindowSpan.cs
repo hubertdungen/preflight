@@ -1,0 +1,192 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+
+namespace Preflight.Core
+{
+    /// <summary>Thrown when the user (or the game launcher) ends a session before the game started. Not an error.</summary>
+    public sealed class SessionCancelledException : Exception { public SessionCancelledException(string m) : base(m) { } }
+
+    public sealed class WaitOptions
+    {
+        public string[] ProcessNames;          // game process names without .exe
+        public Func<Process> Finder;           // overrides ProcessNames (e.g. any window under the install folder)
+        public string[] LauncherNames;         // launcher process names (no time limit while one runs)
+        public int IdleSeconds = 240;          // limit while neither launcher nor game runs
+        public int LauncherGraceSeconds = 30;  // after a launcher closes without starting the game
+    }
+
+    /// <summary>Finds a game's window and keeps it on the requested rectangle through normal top-level window APIs.</summary>
+    public static class WindowSpan
+    {
+        public static Process FindProcess(string[] names)
+        {
+            foreach (var n in names)
+                foreach (var p in Process.GetProcessesByName(n))
+                {
+                    try { if (!p.HasExited) return p; } catch { }
+                }
+            return null;
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex Helper = new System.Text.RegularExpressions.Regex(
+            "launcher|crash|report|helper|setup|redist|anticheat|easyanticheat|battleye|service|watchdog|update|unins", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>A windowed process whose executable lives under the game folder (for games whose exe name is unknown).</summary>
+        public static Process FindUnder(string dir, string[] excludeNames)
+        {
+            if (string.IsNullOrEmpty(dir)) return null;
+            var root = Path.GetFullPath(dir).TrimEnd('\\') + "\\";
+            foreach (var p in Process.GetProcesses())
+            {
+                try
+                {
+                    if (Helper.IsMatch(p.ProcessName) || (excludeNames != null && excludeNames.Contains(p.ProcessName, StringComparer.OrdinalIgnoreCase))) continue;
+                    var path = Native.ProcessPath(p.Id);
+                    if (path != null && path.StartsWith(root, StringComparison.OrdinalIgnoreCase) && MainWindow(p.Id) != IntPtr.Zero) return p;
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        public static bool AnyRunning(string[] names) => names != null && names.Any(n => Process.GetProcessesByName(n).Length > 0);
+
+        /// <summary>Largest visible, unowned top-level window of the process.</summary>
+        public static IntPtr MainWindow(int pid)
+        {
+            IntPtr best = IntPtr.Zero; long bestArea = -1;
+            Native.EnumWindows((h, l) =>
+            {
+                Native.GetWindowThreadProcessId(h, out uint wp);
+                if (wp != pid || !Native.IsWindowVisible(h) || Native.GetWindow(h, Native.GW_OWNER) != IntPtr.Zero) return true;
+                if (!Native.GetWindowRect(h, out var r)) return true;
+                long area = (long)(r.Right - r.Left) * (r.Bottom - r.Top);
+                if (area > bestArea && area > 100 * 100) { best = h; bestArea = area; }
+                return true;
+            }, IntPtr.Zero);
+            return best;
+        }
+
+        public static Rect GetRect(IntPtr hwnd) =>
+            Native.IsWindow(hwnd) && Native.GetWindowRect(hwnd, out var r) ? new Rect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top) : null;
+
+        /// <summary>
+        /// Waits for the game window. No time limit while a launcher is open (patching, logging in, waiting
+        /// for Play) or while the game process is loading. A launcher closed without the game cancels.
+        /// </summary>
+        public static (Process proc, IntPtr hwnd) WaitForWindow(WaitOptions o, CancellationToken ct, Action<string> status)
+        {
+            var deadline = DateTime.Now.AddSeconds(o.IdleSeconds);
+            var lastNote = DateTime.MinValue; bool sawLauncher = false; DateTime? launcherGone = null;
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                var p = o.Finder != null ? o.Finder() : FindProcess(o.ProcessNames);
+                if (p != null)
+                {
+                    var h = MainWindow(p.Id);
+                    if (h != IntPtr.Zero) return (p, h);
+                }
+                bool launcher = AnyRunning(o.LauncherNames);
+                if (launcher || p != null)
+                {
+                    sawLauncher |= launcher; launcherGone = null; deadline = DateTime.Now.AddSeconds(o.IdleSeconds);
+                    if ((DateTime.Now - lastNote).TotalSeconds >= 30)
+                    {
+                        status(p != null ? "Game is starting… waiting for its window." : "Launcher is open (updating or waiting for Play)… waiting for the game.");
+                        lastNote = DateTime.Now;
+                    }
+                }
+                else if (sawLauncher)
+                {
+                    if (launcherGone == null) launcherGone = DateTime.Now;
+                    else if ((DateTime.Now - launcherGone.Value).TotalSeconds >= o.LauncherGraceSeconds)
+                        throw new SessionCancelledException("The launcher was closed without starting the game.");
+                }
+                else if (DateTime.Now >= deadline)
+                {
+                    throw new TimeoutException($"The game did not start within {o.IdleSeconds} seconds.");
+                }
+                Thread.Sleep(1000);
+            }
+        }
+
+        public static void Place(IntPtr hwnd, Rect target, bool removeBorders)
+        {
+            var prev = Native.SetThreadDpiAwarenessContext(Native.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            try
+            {
+                if (removeBorders)
+                {
+                    long style = Native.GetStyle(hwnd);
+                    long mask = Native.WS_CAPTION | Native.WS_THICKFRAME | Native.WS_SYSMENU | Native.WS_MINIMIZEBOX | Native.WS_MAXIMIZEBOX;
+                    if ((style & mask) != 0) Native.SetStyle(hwnd, style & ~mask);
+                }
+                Native.ShowWindow(hwnd, Native.SW_RESTORE);
+                if (!Native.SetWindowPos(hwnd, IntPtr.Zero, target.X, target.Y, target.Width, target.Height,
+                        Native.SWP_NOZORDER | Native.SWP_NOOWNERZORDER | Native.SWP_FRAMECHANGED | Native.SWP_SHOWWINDOW))
+                    throw new InvalidOperationException($"Windows refused to move the game window (error {System.Runtime.InteropServices.Marshal.GetLastWin32Error()}).");
+            }
+            finally { if (prev != IntPtr.Zero) Native.SetThreadDpiAwarenessContext(prev); }
+        }
+
+        /// <summary>
+        /// Re-applies the rectangle while the game settles (renderers often recreate or resize their window
+        /// at startup). Bounded: stops instead of fighting a game that keeps changing it.
+        /// </summary>
+        public static IntPtr Stabilize(Process p, IntPtr hwnd, Rect target, int seconds, int maxCorrections, CancellationToken ct, Action<string> status)
+        {
+            int corrections = 0; var until = DateTime.Now.AddSeconds(seconds);
+            while (DateTime.Now < until)
+            {
+                ct.ThrowIfCancellationRequested();
+                p.Refresh();
+                if (p.HasExited) throw new InvalidOperationException("The game closed before its window settled.");
+                var h = MainWindow(p.Id);
+                if (h != IntPtr.Zero && h != hwnd) { status("The game recreated its window; following it."); hwnd = h; }
+                var r = GetRect(hwnd);
+                if (r != null && !r.Close(target, 2))
+                {
+                    if (++corrections > maxCorrections) throw new InvalidOperationException($"The game kept resizing its window ({maxCorrections} corrections). Stopped to avoid a tug of war.");
+                    Place(hwnd, target, true);
+                    status($"Window placed at {target} (correction {corrections}).");
+                }
+                Thread.Sleep(750);
+            }
+            return hwnd;
+        }
+
+        /// <summary>Keeps an eye on the window until the game exits (some games re-apply their resolution mid-session).</summary>
+        public static void Watch(Process p, IntPtr hwnd, Rect target, bool correct, CancellationToken ct, Action<string> status)
+        {
+            int consecutive = 0;
+            while (true)
+            {
+                if (ct.IsCancellationRequested) return;
+                try { p.Refresh(); if (p.HasExited) return; } catch { return; }
+                if (correct)
+                {
+                    var h = MainWindow(p.Id);
+                    if (h != IntPtr.Zero) hwnd = h;
+                    var r = GetRect(hwnd);
+                    if (r != null && r.Width > 300 && !r.Close(target, 2))
+                    {
+                        if (++consecutive <= 5) { try { Place(hwnd, target, true); status("Window drifted; put it back."); } catch { } }
+                    }
+                    else consecutive = 0;
+                }
+                p.WaitForExit(2000);
+            }
+        }
+
+        public static bool SameFile(string a, string b)
+        {
+            try { return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase); }
+            catch { return false; }
+        }
+    }
+}

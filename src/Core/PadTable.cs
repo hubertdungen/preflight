@@ -1,0 +1,137 @@
+using System.Collections.Generic;
+
+namespace Preflight.Core
+{
+    /// <summary>
+    /// What each game does with each kind of controller. "Native" = the game reads it itself; "Preflight" = it works
+    /// because Preflight sets something up (bridge, preset, HidHide); "SteamInput" = turn Steam Input on for it.
+    /// Entries marked Unknown are being researched and say so in the app.
+    /// </summary>
+    public static class PadTable
+    {
+        private static PadSupport N(string note) => new PadSupport(Compat.Native, note);
+        private static PadSupport P(string note) => new PadSupport(Compat.Preflight, note);
+        private static PadSupport S(string note) => new PadSupport(Compat.SteamInput, note);
+        private static PadSupport H(string note) => new PadSupport(Compat.Partial, note);
+        private static PadSupport X(string note) => new PadSupport(Compat.None, note);
+        private static PadSupport U(string note) => new PadSupport(Compat.Unknown, note);
+
+        private const string PsSteam = "The game reads Xbox-style pads. Keep Steam Input on for it (Steam's PlayStation support turns the pad into an Xbox one).";
+        private const string PsNoSteam = "This game is not started through Steam. Use DS4Windows, or add its launcher to Steam as a non-Steam game so Steam Input can translate the pad.";
+        private const string WheelSteam = " Turn Steam Input off for this game so Steam does not take the wheel.";
+
+        private static readonly Dictionary<string, Dictionary<PadGroup, PadSupport>> Table = new Dictionary<string, Dictionary<PadGroup, PadSupport>>
+        {
+            ["war-thunder"] = new Dictionary<PadGroup, PadSupport>
+            {
+                [PadGroup.Gamepad] = N("Gamepad layouts for planes, tanks and ships are built in."),
+                [PadGroup.PlayStation] = H(PsNoSteam + " (The Steam version can use Steam Input.)"),
+                [PadGroup.Flight] = N("Joysticks, throttles and rudder pedals, with ready-made presets for simulator battles."),
+                [PadGroup.Wheel] = X("War Thunder does not use steering wheels."),
+                [PadGroup.Panel] = H("Works as extra buttons."),
+            },
+            ["x4"] = new Dictionary<PadGroup, PadSupport>
+            {
+                [PadGroup.Gamepad] = N("Gamepad layout built in."),
+                [PadGroup.PlayStation] = S(PsSteam),
+                [PadGroup.Flight] = N("Several joysticks at once: stick, throttle and pedals."),
+                [PadGroup.Wheel] = X("X4 does not use steering wheels."),
+                [PadGroup.Panel] = H("Works as extra buttons."),
+            },
+            ["star-citizen"] = new Dictionary<PadGroup, PadSupport>
+            {
+                [PadGroup.Gamepad] = N("Gamepad layout built in."),
+                [PadGroup.PlayStation] = H(PsNoSteam),
+                [PadGroup.Flight] = N("Dual sticks, throttles and pedals (VKB, Virpil, Thrustmaster…) are fully supported."),
+                [PadGroup.Wheel] = X("Star Citizen does not support steering wheels for ground vehicles."),
+                [PadGroup.Panel] = N("Button boxes are common in Star Citizen and bind like joystick buttons."),
+            },
+            ["shadows-of-doubt"] = new Dictionary<PadGroup, PadSupport>
+            {
+                [PadGroup.Gamepad] = N("Gamepad supported."),
+                [PadGroup.PlayStation] = S(PsSteam),
+                [PadGroup.Flight] = X("Not used, and a connected stick can take the mouse cursor away in menus (see Known issues)."),
+                [PadGroup.Wheel] = X("Not used, and a connected wheel can take the mouse cursor away in menus (see Known issues)."),
+                [PadGroup.Panel] = X("Not used by Shadows of Doubt."),
+            },
+            ["spacebourne-2"] = new Dictionary<PadGroup, PadSupport>
+            {
+                [PadGroup.Gamepad] = N("Gamepad supported."),
+                [PadGroup.PlayStation] = S(PsSteam),
+                [PadGroup.Flight] = N("HOTAS mode built in since update 3.1.0 (it can fall back to keyboard and mouse after a load). The SB2 HOTAS bridge adds HOSAS and extra buttons; HidHide stops the game reading the stick twice."),
+                [PadGroup.Wheel] = X("Not used by SpaceBourne 2."),
+                [PadGroup.Panel] = P("Through the SB2 HOTAS bridge, as extra buttons."),
+            },
+            ["elite-dangerous"] = new Dictionary<PadGroup, PadSupport>
+            {
+                [PadGroup.Gamepad] = N("Gamepad presets built in."),
+                [PadGroup.PlayStation] = S(PsSteam),
+                [PadGroup.Flight] = N("Full HOTAS support with presets for common sticks and throttles."),
+                [PadGroup.Wheel] = X("Elite does not use steering wheels."),
+                [PadGroup.Panel] = N("Button boxes bind like joystick buttons."),
+            },
+            ["snowrunner"] = new Dictionary<PadGroup, PadSupport>
+            {
+                [PadGroup.Gamepad] = N("Gamepad layout built in."),
+                [PadGroup.PlayStation] = S(PsSteam),
+                [PadGroup.Wheel] = N("DirectInput wheels with presets. Preflight picks the preset for your wheel." + WheelSteam),
+                [PadGroup.Flight] = U("Being checked: whether a stick can work the crane and winch."),
+                [PadGroup.Panel] = U("Being checked: side controllers and button boxes."),
+            },
+            ["roadcraft"] = new Dictionary<PadGroup, PadSupport>
+            {
+                [PadGroup.Gamepad] = N("Gamepad layout built in."),
+                [PadGroup.PlayStation] = S(PsSteam),
+                [PadGroup.Wheel] = N("Wheels supported (MOZA R5 and R9 since update 5.1)." + WheelSteam),
+                [PadGroup.Panel] = N("Thrustmaster SimTask FarmStick supported since update 7.1."),
+                [PadGroup.Flight] = U("Being checked: whether a flight stick can work the crane and excavator."),
+            },
+            ["arma-3"] = new Dictionary<PadGroup, PadSupport>
+            {
+                [PadGroup.Gamepad] = H("Works, but Arma 3 is made for keyboard and mouse: many actions have no gamepad binding."),
+                [PadGroup.PlayStation] = S(PsSteam),
+                [PadGroup.Flight] = N("Joysticks, throttles and pedals for helicopters and planes."),
+                [PadGroup.Wheel] = H("Works as a generic controller for cars, without force feedback."),
+                [PadGroup.Panel] = H("Works as extra buttons."),
+            },
+            ["ets2"] = TruckSim("Euro Truck Simulator 2"),
+            ["ats"] = TruckSim("American Truck Simulator"),
+            ["dcs"] = new Dictionary<PadGroup, PadSupport>
+            {
+                [PadGroup.Gamepad] = H("Works through DirectInput, where an Xbox pad's two triggers share one axis. Fine for a start; DCS is made for sticks."),
+                [PadGroup.PlayStation] = H("Read as a DirectInput device; bind it per aircraft in Controls."),
+                [PadGroup.Flight] = N("Sticks, throttles and pedals, bound per aircraft. Bindings are saved per device id: keep devices on the same USB ports."),
+                [PadGroup.Wheel] = X("DCS does not use steering wheels."),
+                [PadGroup.Panel] = N("Button boxes and panels bind like joystick buttons."),
+            },
+            ["msfs-2020"] = FlightSim("Microsoft Flight Simulator"),
+            ["msfs-2024"] = FlightSim("Microsoft Flight Simulator 2024"),
+        };
+
+        private static Dictionary<PadGroup, PadSupport> TruckSim(string name) => new Dictionary<PadGroup, PadSupport>
+        {
+            [PadGroup.Gamepad] = N("Gamepad supported (pick the gamepad preset in Options › Controls)."),
+            [PadGroup.PlayStation] = S(PsSteam),
+            [PadGroup.Flight] = H("Joysticks work as extra axes and buttons (up to five devices), bound by hand."),
+            [PadGroup.Wheel] = N($"{name} supports every DirectInput wheel with force feedback: run the Input Wizard in Options › Controls." + WheelSteam),
+            [PadGroup.Panel] = H("Button boxes bind like joystick buttons. The FarmStick has no preset here: bind it by hand."),
+        };
+
+        private static Dictionary<PadGroup, PadSupport> FlightSim(string name) => new Dictionary<PadGroup, PadSupport>
+        {
+            [PadGroup.Gamepad] = N("Xbox controllers have a ready-made profile."),
+            [PadGroup.PlayStation] = H("Seen as a generic controller; turn Steam Input off on the Steam edition so it doesn't appear twice."),
+            [PadGroup.Flight] = N($"{name} has profiles for most yokes, sticks, throttles and pedals. Identical devices can get mixed up."),
+            [PadGroup.Wheel] = X("Not used for flying."),
+            [PadGroup.Panel] = H("Works as extra buttons; panels like MobiFlight need their own module."),
+        };
+
+        public static PadSupport For(GameDef g, PadGroup group)
+        {
+            if (g != null && Table.TryGetValue(g.Id, out var map) && map.TryGetValue(group, out var s)) return s;
+            return group == PadGroup.Gamepad ? U("Most games read Xbox-style pads; not confirmed for this one.")
+                 : group == PadGroup.PlayStation ? S(PsSteam)
+                 : U("Not confirmed for this game.");
+        }
+    }
+}

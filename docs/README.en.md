@@ -1,0 +1,133 @@
+<p align="center"><img src="logo-512.png" alt="Preflight" width="128"></p>
+
+<h1 align="center">Preflight</h1>
+
+<p align="center">Triple screens, HOTAS, head tracking and wheels, ready before every game.</p>
+
+<p align="center"><a href="../README.md">Português</a></p>
+
+**Download:** https://github.com/hubertdungen/preflight/releases
+
+**Source:** https://github.com/hubertdungen/preflight
+
+Preflight is a game launcher for Windows. Pick a game and press Play. It puts
+the side monitors in the right mode, writes the wide resolution to the game's
+config file, starts OpenTrack and spreads the window over the three screens.
+When you quit, everything goes back the way it was.
+
+<p align="center"><img src="screenshots/known-issues.png" alt="SnowRunner page with the PC check and known issues" width="860"></p>
+
+## What it does
+
+- **Triple screen without NVIDIA Surround.** One 7680×1440 window over three
+  monitors, even with 1080p sides (through DSR/DLDSR). The sides only switch
+  mode while you play.
+- **Head tracking.** Starts OpenTrack with the game and the right profile
+  (TrackIR/freetrack, UDP or mouse-look).
+- **Plug-and-play controls.** Detects wheels, pedals, shifters, HOTAS,
+  FarmStick, button boxes and gamepads as soon as you plug them in. It tells you
+  straight away whether the game supports them, whether Preflight makes them
+  work, or whether Steam Input is the better choice.
+- **Wheels.** Per-brand steps (MOZA, Logitech, Thrustmaster, Fanatec and
+  others) for each game. Saves and restores your wheel setup and bindings.
+- **Known issues.** The most reported bugs of each game, with links to the
+  sources (Steam, official forums, vendors). Each one says whether Preflight
+  fixes it (✓), fixes part of it, whether a few steps fix it, or whether there
+  is no fix yet. Issues that affect what you have plugged in come first.
+- **Hide joysticks.** With HidHide, hides the controllers that confuse a game.
+- **Launch screen.** Shows each step while the game starts, with a button to
+  stop and put everything back.
+- **Backups.** Before changing a game file, keeps a copy in
+  `%LOCALAPPDATA%\Preflight\backups`.
+
+<p align="center"><img src="screenshots/launch.png" alt="SnowRunner launch screen with its steps" width="860"></p>
+
+## Games
+
+| Game | Triple screen | Head tracking | Notes |
+|---|---|---|---|
+| War Thunder | ✓ [War Thunder Triple Screen](https://github.com/hubertdungen/war-thunder-triple-screen) | TrackIR | BattlEye-friendly: only the config file and normal window APIs |
+| X4: Foundations | ✓ [X4 Triple Screen](https://github.com/hubertdungen/x4-triple-screen) | TrackIR | |
+| Star Citizen | ✓ [Star Citizen Triple Screen](https://github.com/hubertdungen/star-citizen-triple-screen) | TrackIR | Easy Anti-Cheat-friendly: never touches the game process |
+| Shadows of Doubt | ✓ [DoubtSpan](https://github.com/hubertdungen/doubtspan) | | |
+| SpaceBourne 2 | ✓ [SB2 HOTAS](https://github.com/hubertdungen/SpaceBourne2-HOTAS) | UDP | HOTAS/HOSAS and head tracking through the bridge |
+| Elite Dangerous | experimental | TrackIR | Native HOTAS |
+| SnowRunner | experimental | mouse-look (experimental) | Wheels |
+| RoadCraft | experimental | mouse-look (experimental) | Wheels |
+| Arma 3 | experimental | TrackIR | BattlEye-friendly |
+| Euro Truck Simulator 2 | experimental | TrackIR | Wheels. Not yet tested in a real game |
+| American Truck Simulator | experimental | TrackIR | Wheels. Not yet tested in a real game |
+| DCS World | experimental | TrackIR | 3-monitor setup with the menus on the centre screen. Not yet tested in a real game |
+| Microsoft Flight Simulator 2020 | the sim's own multi-window | TrackIR | Saves and restores your multi-window layout. Not yet tested in a real game |
+| Microsoft Flight Simulator 2024 | the sim's own multi-window | TrackIR | Same as 2020. Not yet tested in a real game |
+
+**Experimental** means Preflight writes the wide resolution to the game's file
+and spreads the borderless window over the three screens, without a dedicated
+tool.
+
+Other Steam games: ⋯ menu › *Add your own game (games.json)*. They get Play and
+an experimental triple screen.
+
+## Requirements
+
+- Windows 10 or 11, 64-bit. .NET Framework 4.8 ships with Windows.
+- For triple screen: three monitors in a row, Windows scale at 100% on all
+  three. With 1080p sides and a 1440p centre, turn on the DSR/DLDSR factor in
+  the NVIDIA Control Panel that gives the sides 2560×1440. NVIDIA Surround is
+  not needed.
+- Optional: [OpenTrack](https://github.com/opentrack/opentrack) for head
+  tracking, [HidHide](https://github.com/nefarius/HidHide) to hide joysticks
+  (Preflight offers to install it).
+
+## Install
+
+1. Download `Preflight.exe` from the [releases page](https://github.com/hubertdungen/preflight/releases).
+2. Open it. The exe is not signed, so Windows may show SmartScreen:
+   *More info* › *Run anyway*.
+3. In the ⋯ menu, *Add Preflight to the Start menu* copies it to
+   `%LOCALAPPDATA%\Programs\Preflight` and creates the shortcut. No admin
+   rights needed.
+
+Each game's tool is downloaded from its GitHub release the first time you press
+Play, and checked with SHA-256. *Check for updates* looks for new versions of
+Preflight and of the tools.
+
+## Safety
+
+- No DLL injection into games, no memory reads or writes, no anti-cheat
+  bypass. Preflight uses the normal config files and Windows window APIs.
+- Two exceptions, both in single-player games: X4 Triple Screen loads a window
+  hook into X4, and SB2 HOTAS installs a UE4SS mod into SpaceBourne 2.
+- Every changed file is backed up and put back at the end. If the PC switches
+  off mid-game, Preflight puts everything back the next time it opens.
+- No independent tool can promise what an anti-cheat will decide. Read the
+  source before using it with online games.
+
+## Data
+
+Everything lives in `%LOCALAPPDATA%\Preflight`: settings, logs, backups, tools
+and cover art. The ⋯ menu opens that folder and today's log.
+
+## Build
+
+```powershell
+cd src
+dotnet build -c Release
+bin\Release\Preflight.exe --self-test report.txt
+```
+
+The self-test checks every config-file write and restore, and the known-issues
+catalogue.
+
+## Research
+
+The sources behind the known issues, the wheel guides and the new games are in
+[docs/research](research).
+
+## License
+
+[MIT](../LICENSE). Games, trademarks and cover art belong to their owners. Cover
+art is read from Steam and the launchers on your PC; it does not ship with
+Preflight.
+
+<p align="center"><a href="https://dlforge.dungenlabs.com"><picture><source media="(prefers-color-scheme: dark)" srcset="branding/dlforge-logo-negative.svg"><img src="branding/dlforge-logo.svg" alt="DL Forge" width="120"></picture></a></p>

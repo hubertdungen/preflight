@@ -1,0 +1,305 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Preflight.Core
+{
+    /// <summary>
+    /// Writes a game's own settings for a wide window and puts back exactly the values it changed
+    /// (other settings the game saves meanwhile are kept).
+    /// </summary>
+    public abstract class ConfigAdapter
+    {
+        public abstract string Describe { get; }
+        public abstract string FindFile(GameDef g);
+        public virtual string MissingHint => "Start the game once the normal way so it creates its settings file.";
+        protected abstract IEnumerable<(string key, string value)> WideValues(Rect target);
+        protected abstract Regex KeyPattern(string key);      // group 1 = value
+        protected abstract string Format(string key, string value);
+        protected abstract string Insert(string text, string key, string value);
+        protected virtual string Tidy(string text) => text;
+
+        public Dictionary<string, string> Read(string file, IEnumerable<string> keys)
+        {
+            var text = Files.ReadText(file, out _);
+            var d = new Dictionary<string, string>();
+            foreach (var k in keys) { var m = KeyPattern(k).Match(text); d[k] = m.Success ? m.Groups[1].Value : null; }
+            return d;
+        }
+
+        /// <summary>Returns the previous values (null = the key did not exist).</summary>
+        public Dictionary<string, string> PreviewOld(string file, Rect target) => Read(file, WideValues(target).Select(v => v.key));
+
+        public void ApplyWide(string file, Rect target) { Prepare(file, target); Set(file, WideValues(target).ToDictionary(v => v.key, v => v.value)); }
+
+        /// <summary>Anything else the wide mode needs next to the settings file (e.g. a monitor-layout file of its own).</summary>
+        protected virtual void Prepare(string file, Rect target) { }
+
+        public void Restore(string file, Dictionary<string, string> old) => Set(file, old);
+
+        private void Set(string file, Dictionary<string, string> values)
+        {
+            var text = Files.ReadText(file, out var enc);
+            foreach (var kv in values)
+            {
+                var rx = KeyPattern(kv.Key);
+                if (kv.Value == null) text = rx.Replace(text, "", 1);           // did not exist before: remove ours
+                else if (rx.IsMatch(text)) text = rx.Replace(text, Format(kv.Key, kv.Value), 1);
+                else text = Insert(text, kv.Key, kv.Value);
+            }
+            Files.WriteAtomic(file, Tidy(text), enc);
+        }
+    }
+
+    /// <summary>Elite Dangerous: %LOCALAPPDATA%\Frontier Developments\Elite Dangerous\Options\Graphics\DisplaySettings.xml (FullScreen 0 = windowed).</summary>
+    public sealed class EliteDisplaySettings : ConfigAdapter
+    {
+        public override string Describe => "DisplaySettings.xml";
+        public override string FindFile(GameDef g)
+        {
+            var f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Frontier Developments", "Elite Dangerous", "Options", "Graphics", "DisplaySettings.xml");
+            return File.Exists(f) ? f : null;
+        }
+        protected override IEnumerable<(string, string)> WideValues(Rect t) => new[] { ("ScreenWidth", t.Width.ToString()), ("ScreenHeight", t.Height.ToString()), ("FullScreen", "0") };
+        protected override Regex KeyPattern(string key) => new Regex($@"[ \t]*<{key}>([^<]*)</{key}>\r?\n?");
+        protected override string Format(string key, string value) => $"\t<{key}>{value}</{key}>\r\n";
+        protected override string Insert(string text, string key, string value)
+        {
+            int i = text.IndexOf("</DisplayConfig>", StringComparison.Ordinal);
+            return i < 0 ? text : text.Insert(i, Format(key, value));
+        }
+    }
+
+    /// <summary>SnowRunner: Steam userdata\&lt;account&gt;\1465360\remote\video.cfg (JSON, keys under "Video").</summary>
+    public sealed class SnowRunnerVideoCfg : ConfigAdapter
+    {
+        public override string Describe => "video.cfg";
+        public override string MissingHint => "Start SnowRunner once and set Display mode to Windowed in Options so it saves video.cfg.";
+        public override string FindFile(GameDef g)
+        {
+            var candidates = new List<string>();
+            if (Steam.Installed)
+            {
+                var acct = Steam.ActiveAccountId();
+                if (acct != null) candidates.Add(Path.Combine(Steam.Root, "userdata", acct, "1465360", "remote", "video.cfg"));
+                try
+                {
+                    candidates.AddRange(Directory.GetDirectories(Path.Combine(Steam.Root, "userdata"))
+                        .Select(d => Path.Combine(d, "1465360", "remote", "video.cfg")).Where(File.Exists)
+                        .OrderByDescending(File.GetLastWriteTime));
+                }
+                catch { }
+            }
+            // Epic Games and Xbox app copies keep their settings under Documents.
+            var mine = Path.Combine(Paths.Documents, "My Games", "SnowRunner", "base");
+            candidates.Add(Path.Combine(mine, "Config", "video.cfg"));
+            candidates.Add(Path.Combine(mine, "video.cfg"));
+            return candidates.FirstOrDefault(File.Exists);
+        }
+        protected override IEnumerable<(string, string)> WideValues(Rect t) => new[] { ("WindowSizeX", t.Width.ToString()), ("WindowSizeY", t.Height.ToString()) };
+        protected override Regex KeyPattern(string key) => new Regex($"\"{key}\"\\s*:\\s*(-?[0-9.]+)");
+        protected override string Format(string key, string value) => $"\"{key}\":{value}";
+        protected override string Insert(string text, string key, string value)
+        {
+            var m = Regex.Match(text, "\"Video\"\\s*:\\s*\\{");
+            return m.Success ? text.Insert(m.Index + m.Length, Format(key, value) + ",") : text;
+        }
+        // Inserting or removing keys may leave ",,", "{," or ",}" behind: keep the JSON valid.
+        protected override string Tidy(string json) =>
+            Regex.Replace(Regex.Replace(Regex.Replace(json, ",\\s*,", ","), "\\{\\s*,", "{"), ",\\s*\\}", "}");
+    }
+
+    /// <summary>Arma 3: Documents\Arma 3\Arma3.cfg (displayMode=0 is a normal window).</summary>
+    public sealed class Arma3Cfg : ConfigAdapter
+    {
+        public override string Describe => "Arma3.cfg";
+        public override string FindFile(GameDef g)
+        {
+            var f = Path.Combine(Paths.Documents, "Arma 3", "Arma3.cfg");
+            return File.Exists(f) ? f : null;
+        }
+        protected override IEnumerable<(string, string)> WideValues(Rect t) => new[]
+        {
+            ("displayMode", "0"), ("winX", t.X.ToString()), ("winY", t.Y.ToString()),
+            ("winWidth", t.Width.ToString()), ("winHeight", t.Height.ToString()),
+            ("renderWidth", t.Width.ToString()), ("renderHeight", t.Height.ToString()),
+        };
+        protected override Regex KeyPattern(string key) => new Regex($@"(?m)^{key}=([^;\r\n]*);\r?\n?");
+        protected override string Format(string key, string value) => $"{key}={value};\r\n";
+        protected override string Insert(string text, string key, string value) => text.TrimEnd('\r', '\n') + "\r\n" + Format(key, value);
+    }
+
+    /// <summary>
+    /// Euro Truck Simulator 2 / American Truck Simulator: Documents\&lt;game&gt;\config.cfg, lines like <c>uset r_mode_width "7680"</c>.
+    /// Borderless window the size of the three screens (SCS forum recipe); the console is switched on for g_mode.
+    /// </summary>
+    public sealed class TruckConfigCfg : ConfigAdapter
+    {
+        public override string Describe => "config.cfg";
+        public override string FindFile(GameDef g)
+        {
+            var f = Path.Combine(IssueFixes.TruckDocs(g), "config.cfg");
+            return File.Exists(f) ? f : null;
+        }
+        protected override IEnumerable<(string, string)> WideValues(Rect t) => new[]
+        {
+            ("r_mode_width", t.Width.ToString()), ("r_mode_height", t.Height.ToString()),
+            ("r_windowed_borderless", "1"), ("r_fullscreen", "0"),
+            ("g_developer", "1"), ("g_console", "1"),
+        };
+        protected override Regex KeyPattern(string key) => new Regex($"(?m)^uset {key} \"([^\"]*)\"\\r?\\n?");
+        protected override string Format(string key, string value) => $"uset {key} \"{value}\"\r\n";
+        protected override string Insert(string text, string key, string value) => text.TrimEnd('\r', '\n') + "\r\n" + Format(key, value);
+
+        /// <summary>Turns on the game's TrackIR input (g_trackir) so OpenTrack's freetrack output is read. Returns what changed, or null.</summary>
+        public static string EnsureTrackIr(GameDef g)
+        {
+            var f = Path.Combine(IssueFixes.TruckDocs(g), "config.cfg");
+            if (!File.Exists(f) || g.IsRunning()) return null;
+            var text = Files.ReadText(f, out var enc);
+            var rx = new Regex("(?m)^uset g_trackir \"([^\"]*)\"");
+            var m = rx.Match(text);
+            if (m.Success && m.Groups[1].Value == "1") return null;
+            Files.Backup(f, g.Id);
+            text = m.Success ? rx.Replace(text, "uset g_trackir \"1\"", 1) : text.TrimEnd('\r', '\n') + "\r\nuset g_trackir \"1\"\r\n";
+            Files.WriteAtomic(f, text, enc);
+            return "config.cfg: head tracking input (g_trackir) switched on for OpenTrack.";
+        }
+    }
+
+    /// <summary>
+    /// DCS World: Saved Games\DCS*\Config\options.lua (["graphics"] table) plus a monitor setup file of Preflight's own in
+    /// Config\MonitorSetup, which puts the menus on the centre screen and gives each side its own view.
+    /// </summary>
+    public sealed class DcsOptionsLua : ConfigAdapter
+    {
+        public const string SetupName = "Preflight3";
+        public override string Describe => "options.lua";
+        public override string MissingHint => "Start DCS once and open Options so it saves options.lua.";
+        public override string FindFile(GameDef g) =>
+            IssueFixes.DcsUserDirs().Select(d => Path.Combine(d, "Config", "options.lua")).Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+
+        protected override IEnumerable<(string, string)> WideValues(Rect t) => new[]
+        {
+            ("width", t.Width.ToString()), ("height", t.Height.ToString()), ("fullScreen", "false"),
+            ("aspect", (t.Width / (double)t.Height).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)),
+            ("multiMonitorSetup", $"\"{SetupName}\""),
+        };
+        // Only inside the ["graphics"] table (other tables may have keys with the same names).
+        protected override Regex KeyPattern(string key) => new Regex($"(?<=\\[\"graphics\"\\]\\s*=\\s*\\{{[^}}]*)\\[\"{key}\"\\]\\s*=\\s*([^,\\r\\n]+),");
+        protected override string Format(string key, string value) => $"[\"{key}\"] = {value},";
+        protected override string Insert(string text, string key, string value)
+        {
+            var m = Regex.Match(text, "\\[\"graphics\"\\]\\s*=\\s*\\{");
+            return m.Success ? text.Insert(m.Index + m.Length, "\r\n\t\t" + Format(key, value)) : text;
+        }
+
+        protected override void Prepare(string file, Rect t)
+        {
+            var dir = Path.Combine(Path.GetDirectoryName(file), "MonitorSetup");
+            Directory.CreateDirectory(dir);
+            var lua =
+                "-- Written by Preflight: three equal screens, menus and radio on the centre one.\r\n" +
+                "_ = function(p) return p end\r\n" +
+                $"name = _('Preflight 3 screens')\r\n" +
+                "Description = 'Left, centre and right views; UI on the centre screen'\r\n" +
+                "local w = screen.width / 3\r\n" +
+                "local a = w / screen.height\r\n" +
+                "Viewports = {\r\n" +
+                "  Left   = { x = 0,     y = 0, width = w, height = screen.height, viewDx = -1, viewDy = 0, aspect = a },\r\n" +
+                "  Center = { x = w,     y = 0, width = w, height = screen.height, viewDx =  0, viewDy = 0, aspect = a },\r\n" +
+                "  Right  = { x = w * 2, y = 0, width = w, height = screen.height, viewDx =  1, viewDy = 0, aspect = a },\r\n" +
+                "}\r\n" +
+                "UIMainView = Viewports.Center\r\n" +
+                "GU_MAIN_VIEWPORT = Viewports.Center\r\n";
+            File.WriteAllText(Path.Combine(dir, SetupName + ".lua"), lua, new UTF8Encoding(false));
+        }
+    }
+
+    // ---------- putting a companion tool's wide settings back before a normal Play ----------
+
+    public abstract class SingleScreenReset
+    {
+        /// <summary>Returns a short description of what was reset, or null when nothing needed resetting.</summary>
+        public abstract string ResetIfWide(GameDef g, Monitor primary);
+    }
+
+    /// <summary>War Thunder Triple Screen leaves config.blk at 7680x1440 windowed. Normal Play gets the main monitor back.</summary>
+    public sealed class WarThunderReset : SingleScreenReset
+    {
+        public override string ResetIfWide(GameDef g, Monitor primary)
+        {
+            var dir = g.InstallDir(); if (dir == null) return null;
+            var file = Path.Combine(dir, "config.blk"); if (!File.Exists(file)) return null;
+            var text = Files.ReadText(file, out var enc);
+            var m = Regex.Match(text, "(?m)^(\\s*)resolution:t=\"(\\d+) x (\\d+)\"");
+            if (!m.Success || int.Parse(m.Groups[2].Value) <= primary.Width) return null;
+            Files.Backup(file, g.Id);
+            text = Regex.Replace(text, "(?m)^(\\s*)resolution:t=\"[^\"]*\"", $"$1resolution:t=\"{primary.Width} x {primary.Height}\"", RegexOptions.None);
+            text = Regex.Replace(text, "(?m)^(\\s*)mode:t=\"windowed\"", "$1mode:t=\"fullscreen\"");
+            text = Regex.Replace(text, "(?m)^(\\s*)windowed:b=yes", "$1windowed:b=no");
+            Files.WriteAtomic(file, text, enc);
+            return $"config.blk back to {primary.Width}x{primary.Height} fullscreen (it was {m.Groups[2].Value}x{m.Groups[3].Value} from triple screen).";
+        }
+    }
+
+    /// <summary>Star Citizen Triple Screen writes r_Width/r_Height/r_WindowMode into USER.cfg. Normal Play removes them.</summary>
+    public sealed class StarCitizenReset : SingleScreenReset
+    {
+        public override string ResetIfWide(GameDef g, Monitor primary)
+        {
+            var dir = g.InstallDir(); if (dir == null) return null;
+            var file = Path.Combine(dir, "LIVE", "USER.cfg"); if (!File.Exists(file)) return null;
+            var text = Files.ReadText(file, out var enc);
+            var m = Regex.Match(text, @"(?mi)^\s*r_Width\s*=\s*(\d+)");
+            if (!m.Success || int.Parse(m.Groups[1].Value) <= primary.Width) return null;
+            Files.Backup(file, g.Id);
+            text = Regex.Replace(text, @"(?mi)^\s*(r_Width|r_Height|r_WindowMode)\s*=.*(\r?\n)?", "");
+            Files.WriteAtomic(file, text, enc);
+            return "USER.cfg: removed the triple-screen size so Star Citizen uses its own display settings.";
+        }
+    }
+
+    /// <summary>The same four USER.cfg lines Star Citizen Triple Screen writes (windowed; the wrapper removes the frame).</summary>
+    public static class StarCitizenUserCfg
+    {
+        public static string Apply(GameDef g, Rect target)
+        {
+            var dir = g.InstallDir() ?? throw new InvalidOperationException("Star Citizen was not found.");
+            var live = Path.Combine(dir, "LIVE");
+            if (!Directory.Exists(live)) throw new InvalidOperationException($"The LIVE channel folder was not found in {dir}.");
+            var file = Path.Combine(live, "USER.cfg");
+            Encoding enc = new UTF8Encoding(false);
+            var text = File.Exists(file) ? Files.ReadText(file, out enc) : "; Created by Preflight\r\n";
+            if (File.Exists(file)) Files.Backup(file, g.Id);
+            var values = new[] { ("Con_Restricted", "0"), ("r_WindowMode", "0"), ("r_Width", target.Width.ToString()), ("r_Height", target.Height.ToString()) };
+            foreach (var (k, v) in values)
+            {
+                var rx = new Regex($@"(?mi)^\s*{k}\s*=.*$");
+                text = rx.IsMatch(text) ? rx.Replace(text, $"{k} = {v}", 1) : text.TrimEnd('\r', '\n') + $"\r\n{k} = {v}";
+            }
+            Files.WriteAtomic(file, text.TrimEnd('\r', '\n') + "\r\n", enc);
+            return $"USER.cfg: {target.Width}x{target.Height} windowed.";
+        }
+    }
+
+    /// <summary>X4 Triple Screen keeps a backup beside config.xml; its --restore-config puts X4's display settings back.</summary>
+    public sealed class X4Reset : SingleScreenReset
+    {
+        public override string ResetIfWide(GameDef g, Monitor primary)
+        {
+            var root = Path.Combine(Paths.Documents, "Egosoft", "X4");
+            if (!Directory.Exists(root)) return null;
+            bool wide = Directory.GetDirectories(root).Any(d =>
+                File.Exists(Path.Combine(d, "config.x4-triple-screen.backup.xml")) && File.Exists(Path.Combine(d, "config.xml")) &&
+                File.ReadAllText(Path.Combine(d, "config.xml")).Contains("<fullscreen>false</fullscreen>"));
+            if (!wide || Tools.EntryPath(ToolCatalog.X4) == null) return null;
+            var lines = new StringBuilder();
+            int code = Tools.Run(ToolCatalog.X4, "--restore-config", l => lines.AppendLine(l), System.Threading.CancellationToken.None);
+            return code == 0 ? "X4 display settings restored from X4 Triple Screen's backup." : $"X4 Triple Screen --restore-config exited with {code}.";
+        }
+    }
+}

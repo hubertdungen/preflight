@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- .NET Framework 4.8 ships with Windows 10 (1903+) and Windows 11: nothing to install. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Preflight</AssemblyName>
+    <RootNamespace>Preflight</RootNamespace>
+    <ApplicationIcon>Assets\preflight.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DebugType>embedded</DebugType>
+    <Version>0.2.0</Version>
+    <InformationalVersion>0.2.0-beta</InformationalVersion>
+    <Product>Preflight</Product>
+    <Company>DL Forge</Company>
+    <Description>Preflight: one launcher for triple-screen and HOTAS game setups.</Description>
+    <Copyright>Copyright (c) 2026 Hubert Dungen (DL Forge). MIT License.</Copyright>
+    <NeutralLanguage>en</NeutralLanguage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Management" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Web" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\preflight.ico" />
+    <Resource Include="Assets\logo-256.png" />
+  </ItemGroup>
+
+</Project>

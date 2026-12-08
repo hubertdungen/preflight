@@ -1,0 +1,97 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Windows;
+using Microsoft.Win32;
+using Preflight.Core;
+
+namespace Preflight
+{
+    public partial class App : Application
+    {
+        private static Mutex _single;
+
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            var args = e.Args.Select(a => a.ToLowerInvariant()).ToList();
+
+            // Command-line helpers (no window)
+            if (args.Contains("--self-test") || args.Contains("--selftest"))
+            {
+                int i = Math.Max(args.IndexOf("--self-test"), args.IndexOf("--selftest"));
+                var report = e.Args.Length > i + 1 ? e.Args[i + 1] : Path.Combine(Path.GetTempPath(), "preflight-selftest.txt");
+                Shutdown(SelfTest.Run(report));
+                return;
+            }
+            if (args.Contains("--restore-displays"))
+            {
+                try { Sessions_RecoverQuiet(); Shutdown(0); }
+                catch (Exception ex) { Log.Error(ex.Message); MessageBox.Show(ex.Message, "Preflight", MessageBoxButton.OK, MessageBoxImage.Error); Shutdown(1); }
+                return;
+            }
+
+            _single = new Mutex(true, @"Local\DLForge.Preflight", out bool first);
+            if (!first)
+            {
+                // Already open: bring that window to the front instead of starting a second copy.
+                var me = Process.GetCurrentProcess();
+                foreach (var p in Process.GetProcessesByName(me.ProcessName))
+                    if (p.Id != me.Id && p.MainWindowHandle != IntPtr.Zero)
+                    {
+                        if (Native.IsIconic(p.MainWindowHandle)) Native.ShowWindow(p.MainWindowHandle, Native.SW_RESTORE);
+                        Native.SetForegroundWindow(p.MainWindowHandle);
+                    }
+                Shutdown(0);
+                return;
+            }
+
+            DispatcherUnhandledException += (s, ex) =>
+            {
+                Log.Error("Unexpected: " + ex.Exception);
+                MessageBox.Show(ex.Exception.Message + "\n\nDetails are in the Preflight log.", "Preflight", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ex.Handled = true;
+            };
+            AppDomain.CurrentDomain.UnhandledException += (s, ex) => Log.Error("Fatal: " + ex.ExceptionObject);
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, ex) => { Log.Error("Background: " + ex.Exception); ex.SetObserved(); };
+
+            // Demo helpers for screenshots: --demo <game> opens that game's page at Known issues;
+            // --demo-launch <game> plays the launch screen with sample steps (nothing is started or changed).
+            foreach (var flag in new[] { "--demo", "--demo-launch" })
+            {
+                int i = args.IndexOf(flag);
+                if (i >= 0 && e.Args.Length > i + 1) { Preflight.MainWindow.DemoGame = args[i + 1]; Preflight.MainWindow.DemoLaunch = flag == "--demo-launch"; }
+            }
+
+            base.OnStartup(e);
+            ApplyTheme(Settings.Current.Theme);
+            Log.Info($"Preflight {AppInfo.Version} started from {AppInfo.ExePath}.");
+            new MainWindow().Show();
+        }
+
+        private static void Sessions_RecoverQuiet() => Session.Recover();
+
+        // ---------- themes ----------
+
+        public static bool IsDark { get; private set; }
+        public static event Action ThemeChanged;
+
+        /// <summary>light | dark | system. Swaps the colour dictionary; everything uses DynamicResource, so it is live.</summary>
+        public static void ApplyTheme(string theme)
+        {
+            bool dark = theme == "dark" || (theme == "system" && !WindowsUsesLightTheme());
+            var dict = new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/{(dark ? "Dark" : "Light")}.xaml") };
+            var merged = Current.Resources.MergedDictionaries;
+            if (merged.Count > 0) merged[0] = dict; else merged.Add(dict);
+            IsDark = dark;
+            ThemeChanged?.Invoke();
+        }
+
+        public static bool WindowsUsesLightTheme()
+        {
+            try { return !(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is int v) || v != 0; }
+            catch { return true; }
+        }
+    }
+}

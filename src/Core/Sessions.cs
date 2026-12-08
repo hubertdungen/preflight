@@ -1,0 +1,346 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Preflight.Core
+{
+    /// <summary>Written before anything changes, deleted when everything is back. Survives crashes and power loss.</summary>
+    public sealed class SessionState
+    {
+        public string GameId { get; set; }
+        public string ModeId { get; set; }
+        public string Started { get; set; }
+        public string ConfigFile { get; set; }
+        public Dictionary<string, string> ConfigOld { get; set; }
+        public bool DisplaysChanged { get; set; }
+        public string ToolId { get; set; }
+        public Dictionary<string, int> ScaleRestore { get; set; }   // monitor -> scale % to put back (normal desktop modes only)
+
+        public static SessionState Load() => Json.ReadFile<SessionState>(Paths.SessionState);
+        public void Save() => Json.WriteFile(Paths.SessionState, this);
+        public static void Clear() { try { File.Delete(Paths.SessionState); } catch { } }
+    }
+
+    public sealed class Session
+    {
+        public event Action<string> Status;
+        private void Say(string s) { Log.Info(s); Status?.Invoke(s); }
+
+        public Task Run(GameDef g, ModeDef m, CancellationToken ct) => Task.Run(() =>
+        {
+            var prev = Native.SetThreadDpiAwarenessContext(Native.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            try
+            {
+                if (Settings.Current.StartsOpenTrack(g)) StartHeadTracking(g, ct);
+                if (g.BeforePlay != null && m.Kind != ModeKind.Bridge && !g.IsRunning())
+                {
+                    try { g.BeforePlay(g, Say); }
+                    catch (Exception ex) { Log.Warn($"{g.Name}: preparing the game's settings failed: {ex.Message}"); }
+                }
+                switch (m.Kind)
+                {
+                    case ModeKind.Play: PlayNormal(g); break;
+                    case ModeKind.Bridge: OpenBridge(g, m, ct); break;
+                    case ModeKind.ToolTriple: ToolTriple(g, m, ct); break;
+                    case ModeKind.HubTriple: HubTriple(g, m, ct); break;
+                }
+            }
+            finally { if (prev != IntPtr.Zero) Native.SetThreadDpiAwarenessContext(prev); }
+        }, CancellationToken.None);
+
+        // ---------- head tracking ----------
+
+        private void StartHeadTracking(GameDef g, CancellationToken ct)
+        {
+            try
+            {
+                if (!OpenTrack.Installed) OpenTrack.Install(Say, ct).GetAwaiter().GetResult();
+                var note = OpenTrack.Prepare(g);
+                if (note != null) Say(note);
+                if (!OpenTrack.Running) { Say("Starting OpenTrack…"); OpenTrack.Start(); }
+            }
+            catch (OperationCanceledException ex) when (!ct.IsCancellationRequested) { Log.Warn($"Head tracking skipped: {ex.Message}"); }
+            catch (Exception ex) when (!(ex is OperationCanceledException)) { Log.Warn($"Head tracking skipped: {ex.Message}"); }
+        }
+
+        // ---------- normal play ----------
+
+        private void PlayNormal(GameDef g)
+        {
+            if (g.Reset != null)
+            {
+                var primary = Displays.Snapshot().FirstOrDefault(s => s.Primary);
+                if (primary != null)
+                {
+                    try { var done = g.Reset.ResetIfWide(g, primary); if (done != null) Say(done); }
+                    catch (Exception ex) { Log.Warn($"Could not reset the triple-screen settings: {ex.Message}"); }
+                }
+            }
+            Say($"Starting {g.Name}…");
+            g.Launch();
+            if (g.LaunchHint != null) Say(g.LaunchHint(g));
+        }
+
+        // ---------- SB2 HOTAS bridge ----------
+
+        private void OpenBridge(GameDef g, ModeDef m, CancellationToken ct)
+        {
+            var exe = Tools.EntryPath(m.Tool);
+            if (exe == null) { Tools.Install(m.Tool, Say, ct).GetAwaiter().GetResult(); exe = Tools.EntryPath(m.Tool); }
+            if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)).Length > 0) { Say($"{m.Tool.Name} is already open."); return; }
+            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
+            Say($"{m.Tool.Name} opened. Use its Play button, or start the game here.");
+        }
+
+        // ---------- triple screen through a companion tool ----------
+
+        private void ToolTriple(GameDef g, ModeDef m, CancellationToken ct)
+        {
+            if (Tools.EntryPath(m.Tool) == null) Tools.Install(m.Tool, Say, ct).GetAwaiter().GetResult();
+            if (g.IsRunning()) throw new InvalidOperationException($"Close {g.Name} first: the wide resolution is applied when the game starts.");
+            TidyLeftovers(m);
+
+            var state = new SessionState { GameId = g.Id, ModeId = m.Id, Started = DateTime.Now.ToString("s"), ToolId = m.Tool.Id };
+            state.Save();
+            try
+            {
+                SpanPlan plan = m.HubSwitchesDisplays ? PrepareDisplays(m, state) : null;
+                string toolArgs = "";
+                if (g.Id == "star-citizen")
+                {
+                    // The RSI Launcher can stay open for a long time (login, patching). Preflight writes USER.cfg,
+                    // waits for the game window without a time limit while the launcher is open, and only then
+                    // lets the wrapper place the window (-NoUserCfg: it must not write USER.cfg a second time).
+                    plan = plan ?? Displays.PlanRow(Displays.Snapshot(), new SpanOptions { RequiredMonitors = m.RequiredMonitors });
+                    if (!plan.Ok) throw new InvalidOperationException(plan.Problems[0]);
+                    Say(StarCitizenUserCfg.Apply(g, plan.Target));
+                    if (!GameCatalog.StartRsiLauncher()) throw new InvalidOperationException("RSI Launcher was not found.");
+                    Say("Press LAUNCH in the RSI Launcher. Preflight waits as long as the launcher is open.");
+                    WindowSpan.WaitForWindow(new WaitOptions { ProcessNames = g.Processes, LauncherNames = g.Launchers, IdleSeconds = 240 }, ct, Say);
+                    toolArgs = "-NoUserCfg";
+                }
+
+                Say($"Running {m.Tool.Name}…");
+                var lastLines = new Queue<string>();
+                int code = Tools.Run(m.Tool, toolArgs, line =>
+                {
+                    lastLines.Enqueue(line); while (lastLines.Count > 6) lastLines.Dequeue();
+                    Log.Write("TOOL", line);
+                    Status?.Invoke(line);
+                }, ct);
+                Log.Info($"{m.Tool.Name} exited with code {code}.");
+                if (code == 2) throw new SessionCancelledException("The launcher was closed before the game started.");
+                if (code != 0) throw new InvalidOperationException($"{m.Tool.Name} stopped (code {code}): {lastLines.LastOrDefault(l => l.Contains("ERROR")) ?? lastLines.LastOrDefault() ?? "see its log"}");
+
+                // Tools that only place the window (X4, Star Citizen) exit early: wait for the game to end.
+                if (state.DisplaysChanged)
+                {
+                    var wait = new WaitOptions { ProcessNames = g.Processes, LauncherNames = g.Launchers, IdleSeconds = 240 };
+                    Process p = WindowSpan.FindProcess(g.Processes);
+                    if (p == null) { Say(g.LaunchHint?.Invoke(g) ?? "Waiting for the game…"); p = WindowSpan.WaitForWindow(wait, ct, Say).proc; }
+                    Say($"{g.Name} is running. Monitors go back when it closes.");
+                    while (!p.WaitForExit(1000)) ct.ThrowIfCancellationRequested();
+                    Say($"{g.Name} closed.");
+                }
+            }
+            finally { Cleanup(state, m.Tool, Say); }
+        }
+
+        // ---------- triple screen done by Preflight itself ----------
+
+        private void HubTriple(GameDef g, ModeDef m, CancellationToken ct)
+        {
+            var dir = g.InstallDir() ?? throw new InvalidOperationException($"{g.Name} is not installed.");
+            if (g.IsRunning()) throw new InvalidOperationException($"Close {g.Name} first: the wide window size is read when the game starts.");
+            TidyLeftovers(m);
+
+            var state = new SessionState { GameId = g.Id, ModeId = m.Id, Started = DateTime.Now.ToString("s") };
+            state.Save();
+            try
+            {
+                var plan = PrepareDisplays(m, state);
+                if (g.Wide != null)
+                {
+                    var file = g.Wide.FindFile(g) ?? throw new InvalidOperationException(g.Wide.MissingHint);
+                    Files.Backup(file, g.Id);
+                    state.ConfigFile = file; state.ConfigOld = g.Wide.PreviewOld(file, plan.Target); state.Save();
+                    g.Wide.ApplyWide(file, plan.Target);
+                    Say($"{g.Wide.Describe}: {plan.Target.Width}x{plan.Target.Height} windowed.");
+                }
+
+                Say($"Starting {g.Name}…");
+                g.Launch();
+                if (g.LaunchHint != null) Say(g.LaunchHint(g));
+
+                var wait = new WaitOptions { ProcessNames = g.Processes, LauncherNames = g.Launchers, IdleSeconds = 300 };
+                if (g.Processes.Length == 0) wait.Finder = () => WindowSpan.FindUnder(dir, g.Launchers);
+                var (proc, hwnd) = WindowSpan.WaitForWindow(wait, ct, Say);
+                Say($"Found {proc.ProcessName}. Spreading its window to {plan.Target}…");
+                hwnd = WindowSpan.Stabilize(proc, hwnd, plan.Target, 45, 25, ct, Say);
+                Say($"{g.Name} spans {plan.Target.Width}x{plan.Target.Height}. Have a good one — everything goes back when you quit.");
+                WindowSpan.Watch(proc, hwnd, plan.Target, true, ct, Say);
+                Say($"{g.Name} closed.");
+            }
+            finally { Cleanup(state, null, Say); }
+        }
+
+        private SpanPlan PrepareDisplays(ModeDef m, SessionState state)
+        {
+            AdoptToolLayouts();
+            var plan = Displays.PlanRow(Displays.Snapshot(), new SpanOptions { RequiredMonitors = m.RequiredMonitors });
+            if (!plan.Ok) throw new InvalidOperationException(plan.Problems[0]);
+            foreach (var i in plan.Items) Log.Info("Plan " + i);
+            if (plan.NeedsDisplayChange)
+            {
+                state.DisplaysChanged = true; state.Save();      // recorded first: a crash mid-switch is still restored
+                Say("Switching the side monitors to the same height…");
+                Displays.Apply(plan);
+                Thread.Sleep(1500);
+            }
+            else if (File.Exists(Paths.DisplayState)) { state.DisplaysChanged = true; state.Save(); }
+            FixScaling(plan, state);
+            return plan;
+        }
+
+        /// <summary>
+        /// Every monitor in the row must be at 100% scale, or Windows stretches the game window. Monitors in
+        /// Preflight's temporary mode are simply set to 100% (Windows remembers it for that mode, so it is a
+        /// one-time fix). Monitors in their normal desktop mode get their own scale back when the session ends.
+        /// </summary>
+        private void FixScaling(SpanPlan plan, SessionState state)
+        {
+            var saved = File.Exists(Paths.DisplayState) ? Displays.ReadState(Paths.DisplayState) : new List<SavedDisplay>();
+            bool changed = false;
+            foreach (var mon in Displays.Snapshot().Where(s => plan.Items.Any(i => i.Old.Device == s.Device)))
+            {
+                int pct = DpiScale.Get(mon.Device);
+                if (pct == 0) pct = mon.Scale;
+                if (pct == 100) continue;
+                var orig = saved.FirstOrDefault(s => s.Device == mon.Device);
+                bool temporaryMode = orig != null && (orig.Width != mon.Width || orig.Height != mon.Height);
+                if (!temporaryMode)
+                {
+                    state.ScaleRestore = state.ScaleRestore ?? new Dictionary<string, int>();
+                    state.ScaleRestore[mon.Device] = pct; state.Save();
+                }
+                if (!DpiScale.Set(mon.Device, 100))
+                    throw new InvalidOperationException($"{Displays.Pretty(mon.Device)} is at {pct}% and Windows did not accept 100%. Set it in Settings > Display > Scale.");
+                Say($"{Displays.Pretty(mon.Device)}: scale {pct}% -> 100%" + (temporaryMode ? " (Windows keeps this for the triple-screen mode)." : " until you finish."));
+                changed = true;
+            }
+            if (changed) Thread.Sleep(1200);
+        }
+
+        /// <summary>A companion tool's unfinished layout becomes Preflight's: the true original is restored at the end.</summary>
+        private void AdoptToolLayouts()
+        {
+            foreach (var t in ToolCatalog.All.Where(t => t.DisplayStateFile != null))
+            {
+                var root = Tools.InstalledRoot(t);
+                var f = root == null ? null : Path.Combine(root, t.DisplayStateFile);
+                if (f == null || !File.Exists(f)) continue;
+                if (File.Exists(Paths.DisplayState)) { Log.Warn($"Both Preflight and {t.Name} saved a monitor layout; keeping Preflight's."); continue; }
+                File.Copy(f, Paths.DisplayState);
+                File.Delete(f);
+                Say($"Took over the monitor layout {t.Name} saved earlier; your original layout comes back when you finish.");
+            }
+        }
+
+        /// <summary>
+        /// Before a new session: game settings from an unfinished session go back first. For tools that switch
+        /// the monitors themselves, layouts saved by anyone else are restored too (the tool adopts its own).
+        /// </summary>
+        private void TidyLeftovers(ModeDef m)
+        {
+            var old = SessionState.Load();
+            if (old != null)
+            {
+                var og = GameCatalog.Find(old.GameId);
+                if (og != null && og.IsRunning()) throw new InvalidOperationException($"{og.Name} is still running from the last triple-screen session. Close it first.");
+                Say("Putting back the game settings from the last session first…");
+                RestoreConfigAndScale(old, Say);
+                SessionState.Clear();
+            }
+            if (!m.HubSwitchesDisplays)
+                foreach (var f in Displays.PendingRestoreFiles())
+                {
+                    var own = Tools.InstalledRoot(m.Tool);
+                    if (own != null && m.Tool.DisplayStateFile != null && WindowSpan.SameFile(f, Path.Combine(own, m.Tool.DisplayStateFile))) continue;
+                    Say("Putting back a monitor layout from an earlier session first…");
+                    Displays.Restore(f);
+                    Thread.Sleep(1000);
+                }
+        }
+
+        private static void RestoreConfigAndScale(SessionState state, Action<string> say)
+        {
+            if (state?.ConfigFile != null && state.ConfigOld != null)
+            {
+                try
+                {
+                    var g = GameCatalog.Find(state.GameId);
+                    if (g?.Wide != null && File.Exists(state.ConfigFile)) { g.Wide.Restore(state.ConfigFile, state.ConfigOld); say($"{g.Wide.Describe} restored."); }
+                }
+                catch (Exception ex) { Log.Error($"Could not restore the game settings: {ex.Message}"); }
+            }
+            if (state?.ScaleRestore != null)
+                foreach (var kv in state.ScaleRestore)
+                {
+                    try { if (DpiScale.Set(kv.Key, kv.Value)) say($"{Displays.Pretty(kv.Key)} scale back to {kv.Value}%."); }
+                    catch (Exception ex) { Log.Error($"Could not restore the scale of {kv.Key}: {ex.Message}"); }
+                }
+        }
+
+        /// <summary>Puts everything back. Every step runs even if an earlier one fails.</summary>
+        public static void Cleanup(SessionState state, ToolDef tool, Action<string> say = null)
+        {
+            say = say ?? Log.Info;
+            RestoreConfigAndScale(state, say);     // scale first, while the monitors are still in the session's mode
+            if (state != null && state.DisplaysChanged && File.Exists(Paths.DisplayState))
+            {
+                try { Displays.Restore(Paths.DisplayState); say("Monitors restored."); }
+                catch (Exception ex) { Log.Error($"Could not restore the monitors: {ex.Message}"); }
+            }
+            // A tool that crashed (or was stopped) may have left its own restore file behind.
+            if (tool?.DisplayStateFile != null)
+            {
+                var root = Tools.InstalledRoot(tool);
+                var f = root == null ? null : Path.Combine(root, tool.DisplayStateFile);
+                if (f != null && File.Exists(f))
+                {
+                    try { Displays.Restore(f); say($"Monitors restored from {tool.Name}'s saved layout."); }
+                    catch (Exception ex) { Log.Error($"Could not restore {tool.Name}'s saved layout: {ex.Message}"); }
+                }
+            }
+            SessionState.Clear();
+        }
+
+        /// <summary>Leftovers from a session that did not finish (crash, power loss, closed window).</summary>
+        public static string RecoveryMessage(out bool gameStillRunning)
+        {
+            gameStillRunning = false;
+            var s = SessionState.Load();
+            if (s != null)
+            {
+                var g = GameCatalog.Find(s.GameId);
+                gameStillRunning = g != null && g.IsRunning();
+                return $"The last {(g?.Name ?? s.GameId)} triple-screen session did not finish" + (gameStillRunning ? " and the game is still open." : ".");
+            }
+            var files = Displays.PendingRestoreFiles();
+            if (files.Count > 0) return "Your monitors are still in their temporary triple-screen mode.";
+            return null;
+        }
+
+        public static void Recover()
+        {
+            var s = SessionState.Load();
+            ToolDef tool = s?.ToolId == null ? null : ToolCatalog.All.FirstOrDefault(t => t.Id == s.ToolId);
+            if (s != null) Cleanup(s, tool);
+            foreach (var f in Displays.PendingRestoreFiles()) Displays.Restore(f);
+        }
+    }
+}

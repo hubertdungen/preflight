@@ -1,0 +1,571 @@
+<Window x:Class="Preflight.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Preflight" Width="1320" Height="880" MinWidth="1040" MinHeight="680"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        Icon="pack://application:,,,/Assets/preflight.ico" UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="Vis"/>
+
+        <!-- dark translucent pill used on top of artwork (readable in both themes) -->
+        <Style x:Key="ArtPill" TargetType="Border">
+            <Setter Property="Background" Value="#B80B0F14"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="7,3"/>
+        </Style>
+
+        <!-- library card container: selection ring + hover lift -->
+        <Style x:Key="CardItem" TargetType="ListBoxItem">
+            <Setter Property="Margin" Value="0,0,10,12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="frame" CornerRadius="13" BorderThickness="2.5" BorderBrush="Transparent" Padding="2" Background="Transparent">
+                            <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="frame" Property="BorderBrush" Value="{DynamicResource Surface3}"/>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="frame" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="-4" Duration="0:0:0.12"/></Storyboard></BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="frame" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="0" Duration="0:0:0.15"/></Storyboard></BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="frame" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="Card">
+            <Grid Width="134" Height="201" ToolTip="{Binding Name}">
+                <Border CornerRadius="10" Background="{DynamicResource Fallback}">
+                    <Border.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="3" Direction="270" Opacity="{DynamicResource ShadowOpacity}" Color="{DynamicResource ShadowColor}"/></Border.Effect>
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Style.Triggers><DataTrigger Binding="{Binding NotInstalled}" Value="True"><Setter Property="Opacity" Value="0.55"/></DataTrigger></Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Grid>
+                        <StackPanel VerticalAlignment="Center" Margin="10">
+                            <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource Icons}" FontSize="26" HorizontalAlignment="Center" Foreground="{DynamicResource FallbackText}" Opacity="0.7"/>
+                            <TextBlock Text="{Binding Name}" FontFamily="{StaticResource Display}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0" Foreground="{DynamicResource FallbackText}"/>
+                        </StackPanel>
+                        <Border CornerRadius="10" Visibility="{Binding HasCapsule, Converter={StaticResource Vis}}">
+                            <Border.Background><ImageBrush ImageSource="{Binding Capsule}" Stretch="UniformToFill" Viewbox="{Binding CapsuleViewbox}"/></Border.Background>
+                        </Border>
+                    </Grid>
+                </Border>
+                <Border Style="{StaticResource ArtPill}" Margin="6" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="{Binding NotInstalled, Converter={StaticResource Vis}}">
+                    <TextBlock Text="NOT INSTALLED" FontSize="9.5" FontWeight="Bold" Foreground="#E2E8F0"/>
+                </Border>
+                <Border Style="{StaticResource ArtPill}" Margin="6" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="{Binding Running, Converter={StaticResource Vis}}">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="7" Height="7" Fill="#34D399" VerticalAlignment="Center"/>
+                        <TextBlock Text="RUNNING" FontSize="9.5" FontWeight="Bold" Foreground="#E2E8F0" Margin="5,0,0,0"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource ArtPill}" Margin="6" HorizontalAlignment="Left" VerticalAlignment="Bottom">
+                    <StackPanel Orientation="Horizontal" TextElement.Foreground="#F1F5F9">
+                        <TextBlock Text="&#xE7F4;" FontFamily="{StaticResource Icons}" FontSize="11" ToolTip="Triple screen" Visibility="{Binding CanTriple, Converter={StaticResource Vis}}" Margin="0,0,6,0"/>
+                        <TextBlock Text="&#xE8B8;" FontFamily="{StaticResource Icons}" FontSize="11" ToolTip="Head tracking" Visibility="{Binding Tracks, Converter={StaticResource Vis}}" Margin="0,0,6,0"/>
+                        <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource Icons}" FontSize="11" ToolTip="HOTAS bridge" Visibility="{Binding Hotas, Converter={StaticResource Vis}}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </DataTemplate>
+
+        <!-- big mode tile -->
+        <Style x:Key="ModeTile" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12" Padding="16,14">
+                            <Border.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="2" Direction="270" Opacity="{DynamicResource ShadowOpacity}" Color="{DynamicResource ShadowColor}"/></Border.Effect>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                <Border x:Name="iconBg" Width="40" Height="40" CornerRadius="20" Background="{DynamicResource Surface2}" VerticalAlignment="Top">
+                                    <TextBlock x:Name="icon" Text="{Binding Glyph}" FontFamily="{StaticResource Icons}" FontSize="18" Foreground="{DynamicResource Text}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Label}" FontFamily="{StaticResource Display}" FontSize="16" FontWeight="SemiBold"/>
+                                        <Border Background="{DynamicResource WarnSoft}" CornerRadius="5" Padding="6,1" Margin="8,1,0,0" VerticalAlignment="Center"
+                                                Visibility="{Binding Experimental, Converter={StaticResource Vis}}">
+                                            <TextBlock Text="EXPERIMENTAL" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Warn}"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Description}" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" MaxHeight="50" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Highlight}" Value="True">
+                                <Setter TargetName="iconBg" Property="Background" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="icon" Property="Foreground" Value="{DynamicResource AccentText}"/>
+                            </DataTrigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Surface2}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.5"/><Setter TargetName="b" Property="Effect" Value="{x:Null}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="Mode">
+            <StackPanel Margin="0,0,12,12" Width="268">
+                <Button Style="{StaticResource ModeTile}" Command="{Binding Run}" IsEnabled="{Binding Enabled}" HorizontalContentAlignment="Stretch"/>
+                <StackPanel Orientation="Horizontal" Margin="4,7,0,0" Visibility="{Binding HasReason, Converter={StaticResource Vis}}">
+                    <TextBlock Text="&#xE946;" FontFamily="{StaticResource Icons}" FontSize="12" Foreground="{DynamicResource Warn}" Margin="0,2,6,0" VerticalAlignment="Top"/>
+                    <TextBlock Text="{Binding Reason}" Foreground="{DynamicResource Warn}" FontSize="11.5" TextWrapping="Wrap" MaxWidth="244"/>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate x:Key="Check">
+            <Grid Margin="4,6">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Border Width="28" Height="28" CornerRadius="14" Background="{Binding Soft}" VerticalAlignment="Top">
+                    <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Icons}" Foreground="{Binding Color}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Muted}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="{Binding HasDetail, Converter={StaticResource Vis}}"/>
+                </StackPanel>
+                <Button Grid.Column="2" Content="{Binding ActionLabel}" Command="{Binding Action}" Style="{StaticResource Flat}" Padding="12,5" Margin="14,0,0,0"
+                        VerticalAlignment="Center" Visibility="{Binding HasAction, Converter={StaticResource Vis}}"/>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="Action">
+            <Button Command="{Binding Command}" ToolTip="{Binding Tip}" Margin="0,0,8,8" Padding="12,8">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource Flat}">
+                        <Style.Triggers><DataTrigger Binding="{Binding Primary}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Accent}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger></Style.Triggers>
+                    </Style>
+                </Button.Style>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Icons}" Margin="0,1,8,0" Opacity="0.75"/>
+                    <TextBlock Text="{Binding Label}"/>
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate x:Key="GetAction">
+            <Grid Margin="0,0,8,0">
+                <Button Command="{Binding Command}" ToolTip="{Binding Tip}" Padding="16,9" Style="{StaticResource Primary}" Visibility="{Binding Primary, Converter={StaticResource Vis}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Icons}" Margin="0,1,8,0"/>
+                        <TextBlock Text="{Binding Label}"/>
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding Command}" ToolTip="{Binding Tip}" Padding="16,9" Style="{StaticResource Flat}" Background="{DynamicResource Surface}" Visibility="{Binding Secondary, Converter={StaticResource Vis}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Icons}" Margin="0,1,8,0"/>
+                        <TextBlock Text="{Binding Label}"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </DataTemplate>
+
+        <!-- status chip in the top bar -->
+        <Style x:Key="Chip" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Surface2}"/>
+            <Setter Property="CornerRadius" Value="15"/>
+            <Setter Property="Padding" Value="11,6"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+        <Style x:Key="ChipButton" TargetType="Button" BasedOn="{StaticResource Flat}">
+            <Setter Property="Padding" Value="11,6"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="{DynamicResource Surface2}" CornerRadius="15" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Surface3}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- top bar -->
+        <Border Grid.Row="0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="20,12">
+            <DockPanel LastChildFill="False">
+                <Image Source="pack://application:,,,/Assets/logo-256.png" Width="38" Height="38" DockPanel.Dock="Left" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <StackPanel DockPanel.Dock="Left" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" TextElement.FontFamily="Bahnschrift" TextElement.FontWeight="SemiBold" TextElement.FontSize="20" ToolTip="Preflight by DL Forge">
+                        <TextBlock Text="P" Foreground="{DynamicResource Text}" Margin="0,0,2.6,0"/><TextBlock Text="R" Foreground="{DynamicResource Text}" Margin="0,0,2.6,0"/><TextBlock Text="E" Foreground="{DynamicResource Text}" Margin="0,0,2.6,0"/><TextBlock Text="F" Foreground="{DynamicResource Accent}" Margin="0,0,2.6,0"/><TextBlock Text="L" Foreground="{DynamicResource Accent}" Margin="0,0,2.6,0"/><TextBlock Text="I" Foreground="{DynamicResource Accent}" Margin="0,0,2.6,0"/><TextBlock Text="G" Foreground="{DynamicResource Accent}" Margin="0,0,2.6,0"/><TextBlock Text="H" Foreground="{DynamicResource Accent}" Margin="0,0,2.6,0"/><TextBlock Text="T" Foreground="{DynamicResource Accent}" Margin="0,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock x:Name="Subtitle" Text="Triple screen · HOTAS · head tracking" Foreground="{DynamicResource Muted}" FontSize="11.5"/>
+                </StackPanel>
+
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE712;" ToolTip="Menu" Click="Menu_Click" Margin="4,0,0,0">
+                    <Button.ContextMenu>
+                        <ContextMenu x:Name="MainMenu">
+                            <MenuItem x:Name="MenuInstall" Tag="&#xE8A9;" Header="Add Preflight to the Start menu" Click="Install_Click"/>
+                            <MenuItem Tag="&#xE895;" Header="Check for updates" Click="Updates_Click"/>
+                            <Separator/>
+                            <MenuItem x:Name="MenuLight" Tag="&#xE706;" Header="Light theme" Click="ThemeLight_Click"/>
+                            <MenuItem x:Name="MenuDark" Tag="&#xE708;" Header="Dark theme" Click="ThemeDark_Click"/>
+                            <MenuItem x:Name="MenuSystem" Tag="&#xE770;" Header="Match Windows" Click="ThemeSystem_Click"/>
+                            <MenuItem x:Name="MenuMinimize" Tag="&#xE921;" Header="Minimize while playing" Click="Minimize_Click"/>
+                            <Separator/>
+                            <MenuItem Tag="&#xE710;" Header="Add your own game (games.json)" Click="UserGames_Click"/>
+                            <MenuItem Tag="&#xE8B7;" Header="Open the Preflight folder" Click="OpenData_Click"/>
+                            <MenuItem Tag="&#xE9F9;" Header="Open today's log" Click="OpenLog_Click"/>
+                            <MenuItem Tag="&#xE774;" Header="Preflight on GitHub" Click="GitHub_Click"/>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE72C;" ToolTip="Check again (monitors, games, tools)" Click="Refresh_Click"/>
+                <Button DockPanel.Dock="Right" x:Name="ThemeButton" Style="{StaticResource IconButton}" Content="&#xE708;" ToolTip="Dark theme" Click="ThemeToggle_Click"/>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                    <Button x:Name="MonitorsChip" Style="{StaticResource ChipButton}" Click="Screens_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="MonitorsDot" Width="7" Height="7" Fill="{DynamicResource Subtle}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="&#xE7F4;" FontFamily="{StaticResource Icons}" Margin="0,1,7,0" Foreground="{DynamicResource Muted}"/>
+                            <TextBlock x:Name="MonitorsText" Text="Checking monitors…" FontSize="12"/>
+                            <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Icons}" FontSize="9" Margin="8,2,0,0" Foreground="{DynamicResource Subtle}"/>
+                        </StackPanel>
+                        <Button.ContextMenu><ContextMenu x:Name="ScreensMenu"/></Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="TrackButton" Style="{StaticResource ChipButton}" Click="OpenTrack_Click" ToolTip="Head tracking with OpenTrack">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="TrackDot" Width="7" Height="7" Fill="{DynamicResource Subtle}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="&#xE8B8;" FontFamily="{StaticResource Icons}" Margin="0,1,7,0" Foreground="{DynamicResource Muted}"/>
+                            <TextBlock x:Name="TrackText" Text="OpenTrack" FontSize="12"/>
+                        </StackPanel>
+                    </Button>
+                    <Border x:Name="HidChip" Style="{StaticResource Chip}">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="HidDot" Width="7" Height="7" Fill="{DynamicResource Subtle}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource Icons}" Margin="0,1,7,0" Foreground="{DynamicResource Muted}"/>
+                            <TextBlock x:Name="HidText" Text="Controllers" FontSize="12"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- banners -->
+        <ItemsControl Grid.Row="1" x:Name="Banners" Margin="20,14,20,0">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Background="{Binding Soft}" CornerRadius="10" Padding="14,10" Margin="0,0,0,8">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="{StaticResource Icons}" Foreground="{Binding Color}" FontSize="16" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="11" Command="{Binding Dismiss}" ToolTip="Hide"/>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="{Binding ActionLabel}" Command="{Binding Action}" Margin="12,0,6,0" Padding="14,6"
+                                    Visibility="{Binding HasAction, Converter={StaticResource Vis}}"/>
+                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- library + details -->
+        <Grid Grid.Row="2" Margin="20,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="480"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Grid.Column="0">
+                <DockPanel DockPanel.Dock="Top" Margin="2,6,16,12">
+                    <Border DockPanel.Dock="Right" Background="{DynamicResource Surface2}" CornerRadius="9" Padding="3" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="FilterAll" Content="All" Style="{StaticResource Segment}" GroupName="filter" IsChecked="True" Checked="Filter_Changed"/>
+                            <RadioButton x:Name="FilterInstalled" Content="Installed" Style="{StaticResource Segment}" GroupName="filter" Checked="Filter_Changed"/>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Library" FontFamily="{StaticResource Display}" FontSize="19" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="LibraryCount" Foreground="{DynamicResource Muted}" FontSize="12"/>
+                    </StackPanel>
+                </DockPanel>
+                <ListBox x:Name="Library" Background="Transparent" BorderThickness="0" ItemTemplate="{StaticResource Card}" ItemContainerStyle="{StaticResource CardItem}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="Library_SelectionChanged" Padding="0,4,0,0" FocusVisualStyle="{x:Null}">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                </ListBox>
+            </DockPanel>
+
+            <ScrollViewer Grid.Column="1" x:Name="DetailScroll" VerticalScrollBarVisibility="Auto" Padding="0,0,20,24">
+                <StackPanel x:Name="Detail" Margin="8,6,0,0">
+                    <!-- hero -->
+                    <Grid Height="280">
+                        <Border CornerRadius="16" Background="{DynamicResource Fallback}">
+                            <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="{DynamicResource ShadowOpacity}" Color="{DynamicResource ShadowColor}"/></Border.Effect>
+                            <Grid>
+                                <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource Icons}" FontSize="120" Foreground="{DynamicResource FallbackText}" Opacity="0.12"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,48,0"/>
+                                <Border CornerRadius="16" Visibility="{Binding HasHero, Converter={StaticResource Vis}}">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Style.Triggers><DataTrigger Binding="{Binding NotInstalled}" Value="True"><Setter Property="Opacity" Value="0.7"/></DataTrigger></Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <Border.Background><ImageBrush ImageSource="{Binding Hero}" Stretch="UniformToFill" AlignmentY="Center"/></Border.Background>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <Border CornerRadius="16" Visibility="{Binding HasHero, Converter={StaticResource Vis}}">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#00000000" Offset="0.35"/>
+                                    <GradientStop Color="#D9050A10" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                        <Image Source="{Binding Logo}" MaxHeight="110" MaxWidth="400" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="26,0,0,24"
+                               Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Visibility="{Binding HasLogo, Converter={StaticResource Vis}}">
+                            <Image.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="0" Opacity="0.55" Color="Black"/></Image.Effect>
+                        </Image>
+                        <TextBlock Text="{Binding Name}" FontFamily="{StaticResource Display}" FontSize="38" FontWeight="Bold" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="26,0,0,22"
+                                   Visibility="{Binding NoLogo, Converter={StaticResource Vis}}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource FallbackText}"/>
+                                    <Style.Triggers><DataTrigger Binding="{Binding HasHero}" Value="True"><Setter Property="Foreground" Value="White"/></DataTrigger></Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <Border Style="{StaticResource ArtPill}" CornerRadius="10" Padding="10,4" Margin="16" HorizontalAlignment="Left" VerticalAlignment="Top">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="8" Height="8" VerticalAlignment="Center">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Fill" Value="#38BDF8"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding NotInstalled}" Value="True"><Setter Property="Fill" Value="#EC826C"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Running}" Value="True"><Setter Property="Fill" Value="#34D399"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <TextBlock Text="{Binding StatusText}" FontSize="11" FontWeight="Bold" Foreground="#F1F5F9" Margin="7,0,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- title -->
+                    <DockPanel Margin="2,18,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Name}" FontFamily="{StaticResource Display}" FontSize="26" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding Tagline}" Foreground="{DynamicResource Muted}" FontSize="13.5" Margin="0,2,0,0"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource Icons}" FontSize="11" Foreground="{DynamicResource Subtle}" Margin="0,2,6,0"/>
+                                <TextBlock Text="{Binding InstallText}" Foreground="{DynamicResource Subtle}" FontSize="11.5" TextTrimming="CharacterEllipsis" MaxWidth="640"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- get the game -->
+                    <Border Background="{DynamicResource AccentSoft}" CornerRadius="12" Padding="16,14" Margin="0,16,0,0" Visibility="{Binding NotInstalled, Converter={StaticResource Vis}}">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="&#xE896;" FontFamily="{StaticResource Icons}" FontSize="22" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding GetActions}" ItemTemplate="{StaticResource GetAction}" VerticalAlignment="Center">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Not on this PC yet" FontWeight="SemiBold" FontSize="14"/>
+                                <TextBlock Text="Install it and Preflight picks it up by itself. Already installed somewhere else? Use Locate." Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,12,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- modes -->
+                    <ItemsControl ItemsSource="{Binding Modes}" ItemTemplate="{StaticResource Mode}" Margin="0,18,0,0">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    </ItemsControl>
+
+                    <CheckBox Style="{StaticResource Switch}" Content="{Binding TrackingLabel}" IsChecked="{Binding OpenTrackAuto}" Margin="2,6,0,0" x:Name="OpenTrackBox"
+                              Visibility="{Binding ShowOpenTrack, Converter={StaticResource Vis}}"/>
+
+                    <TextBlock Text="PREFLIGHT CHECK" Style="{StaticResource Section}"/>
+                    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12" Padding="12,8">
+                        <ItemsControl ItemsSource="{Binding Checks}" ItemTemplate="{StaticResource Check}"/>
+                    </Border>
+
+                    <!-- known issues: what players report, and what Preflight does about each -->
+                    <DockPanel x:Name="IssuesHeader" Visibility="{Binding HasIssues, Converter={StaticResource Vis}}">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding IssuesNote}" Foreground="{DynamicResource Muted}" FontSize="11.5" VerticalAlignment="Bottom" Margin="0,0,4,10"/>
+                        <TextBlock Text="KNOWN ISSUES" Style="{StaticResource Section}"/>
+                    </DockPanel>
+                    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12" Padding="12,8"
+                            Visibility="{Binding HasIssues, Converter={StaticResource Vis}}">
+                        <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource Check}"/>
+                    </Border>
+
+                    <TextBlock Text="TOOLS &amp; SETTINGS" Style="{StaticResource Section}"/>
+                    <ItemsControl ItemsSource="{Binding Actions}" ItemTemplate="{StaticResource Action}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    </ItemsControl>
+
+                    <Border Background="{DynamicResource Surface2}" CornerRadius="10" Padding="14,11" Margin="0,14,0,0" Visibility="{Binding HasNotes, Converter={StaticResource Vis}}">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="&#xE946;" FontFamily="{StaticResource Icons}" Foreground="{DynamicResource Muted}" Margin="0,2,10,0" VerticalAlignment="Top"/>
+                            <TextBlock Text="{Binding Notes}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- session panel -->
+        <Border Grid.Row="3" x:Name="SessionPanel" Visibility="Collapsed" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="20,14">
+            <Border.Effect><DropShadowEffect BlurRadius="20" ShadowDepth="2" Direction="90" Opacity="{DynamicResource ShadowOpacity}" Color="{DynamicResource ShadowColor}"/></Border.Effect>
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Border x:Name="SessionGlyphBg" Width="30" Height="30" CornerRadius="15" Background="{DynamicResource AccentSoft}">
+                            <TextBlock x:Name="SessionGlyph" Text="&#xE768;" FontFamily="{StaticResource Icons}" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="SessionTitle" FontFamily="{StaticResource Display}" FontWeight="SemiBold" FontSize="15"/>
+                            <TextBlock x:Name="SessionStatus" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Grid x:Name="SessionBusy" Height="3" Margin="0,12,0,10" ClipToBounds="True" Background="{DynamicResource Surface2}">
+                        <Rectangle Width="180" HorizontalAlignment="Left" Fill="{DynamicResource Accent}" RadiusX="1.5" RadiusY="1.5">
+                            <Rectangle.RenderTransform><TranslateTransform X="-180"/></Rectangle.RenderTransform>
+                            <Rectangle.Triggers>
+                                <EventTrigger RoutedEvent="Loaded">
+                                    <BeginStoryboard>
+                                        <Storyboard RepeatBehavior="Forever">
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-180" To="1500" Duration="0:0:1.8"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </EventTrigger>
+                            </Rectangle.Triggers>
+                        </Rectangle>
+                    </Grid>
+                    <Border Background="{DynamicResource Console}" CornerRadius="8" Padding="10,6" Margin="0,4,0,0">
+                        <ScrollViewer x:Name="SessionScroll" Height="118" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl x:Name="SessionLines" Foreground="{DynamicResource ConsoleText}" FontFamily="{StaticResource Mono}" FontSize="11.5">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,1"/></DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Top">
+                    <Button x:Name="CancelButton" Style="{StaticResource Flat}" Click="Cancel_Click" Padding="14,8">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE71A;" FontFamily="{StaticResource Icons}" Foreground="{DynamicResource Coral}" Margin="0,1,8,0"/>
+                            <TextBlock Text="Stop and put everything back"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="CloseSessionButton" Content="Close" Style="{StaticResource Flat}" Click="CloseSession_Click" Visibility="Collapsed" Padding="14,8"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- launch screen: the game's art, the steps in big letters, a send-off -->
+        <Grid x:Name="LaunchOverlay" Grid.RowSpan="4" Visibility="Collapsed" Opacity="0" Background="#FF05080C" ClipToBounds="True">
+            <Grid.Resources>
+                <Style x:Key="OverlayButton" TargetType="Button">
+                    <Setter Property="Foreground" Value="White"/>
+                    <Setter Property="Cursor" Value="Hand"/>
+                    <Setter Property="FontSize" Value="13.5"/>
+                    <Setter Property="Margin" Value="6,0"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="b" Background="#26FFFFFF" BorderBrush="#40FFFFFF" BorderThickness="1" CornerRadius="21" Padding="20,10">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#40FFFFFF"/></Trigger>
+                                    <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Background" Value="#55FFFFFF"/></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Grid.Resources>
+            <Image x:Name="LaunchArt" Stretch="UniformToFill" RenderTransformOrigin="0.5,0.5" Opacity="0">
+                <Image.RenderTransform><ScaleTransform x:Name="LaunchZoom" ScaleX="1.14" ScaleY="1.14"/></Image.RenderTransform>
+            </Image>
+            <Rectangle>
+                <Rectangle.Fill>
+                    <RadialGradientBrush Center="0.5,0.55" GradientOrigin="0.5,0.55" RadiusX="0.75" RadiusY="0.8">
+                        <GradientStop Color="#B3000000" Offset="0"/>
+                        <GradientStop Color="#80000000" Offset="0.55"/>
+                        <GradientStop Color="#E6000000" Offset="1"/>
+                    </RadialGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="980" Margin="40">
+                <Image x:Name="LaunchLogo" MaxHeight="130" MaxWidth="540" Margin="0,0,0,26" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality">
+                    <Image.Effect><DropShadowEffect BlurRadius="30" ShadowDepth="0" Opacity="0.7" Color="Black"/></Image.Effect>
+                </Image>
+                <TextBlock x:Name="LaunchTitle" FontFamily="{StaticResource Display}" FontSize="46" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" Margin="0,0,0,22" TextAlignment="Center" TextWrapping="Wrap">
+                    <TextBlock.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="0" Opacity="0.8" Color="Black"/></TextBlock.Effect>
+                </TextBlock>
+                <ItemsControl x:Name="LaunchDone" HorizontalAlignment="Center">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,3">
+                                <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Icons}" Foreground="#FF4ADE80" FontSize="13" VerticalAlignment="Center" Margin="0,1,10,0"/>
+                                <TextBlock Text="{Binding}" Foreground="#B3FFFFFF" FontSize="15" TextTrimming="CharacterEllipsis" MaxWidth="820"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock x:Name="LaunchStep" FontFamily="{StaticResource Display}" FontSize="32" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center"
+                           TextAlignment="Center" TextWrapping="Wrap" Margin="0,18,0,0" RenderTransformOrigin="0.5,0.5">
+                    <TextBlock.RenderTransform><TranslateTransform x:Name="LaunchStepMove"/></TextBlock.RenderTransform>
+                    <TextBlock.Effect><DropShadowEffect BlurRadius="20" ShadowDepth="0" Opacity="0.8" Color="Black"/></TextBlock.Effect>
+                </TextBlock>
+                <Border x:Name="LaunchTrack" Width="380" Height="4" CornerRadius="2" Background="#33FFFFFF" Margin="0,26,0,0" ClipToBounds="True" HorizontalAlignment="Center">
+                    <Border x:Name="LaunchBar" Width="110" HorizontalAlignment="Left" CornerRadius="2" Background="{DynamicResource Accent}">
+                        <Border.RenderTransform><TranslateTransform x:Name="LaunchBarMove"/></Border.RenderTransform>
+                    </Border>
+                </Border>
+                <TextBlock x:Name="LaunchHint" Foreground="#CCFFFFFF" FontSize="14" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,16,0,0"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,34,0,0">
+                    <Button x:Name="LaunchStop" Style="{StaticResource OverlayButton}" Click="Cancel_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE71A;" FontFamily="{StaticResource Icons}" Margin="0,1,8,0"/>
+                            <TextBlock Text="Stop and put everything back"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="LaunchHide" Style="{StaticResource OverlayButton}" Click="LaunchHide_Click" Content="Back to Preflight"/>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+
+        <!-- dims the window while a Preflight dialog is open -->
+        <Border x:Name="DimLayer" Grid.RowSpan="4" Background="#66000000" Opacity="0" Visibility="Collapsed" IsHitTestVisible="True"/>
+    </Grid>
+</Window>
