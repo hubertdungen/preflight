@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.2.3-beta — unreleased
+
+- Controller icons: library cards show a plane when the game uses joysticks,
+  throttles and rudder pedals, and a car when it uses wheels, pedals, shifters
+  and handbrakes. Each game page has a row of chips, one per kind of controller
+  (wheel, flight, panels, gamepad, PlayStation), coloured by how it works: by
+  the game, through Preflight, through Steam Input, partly, or not used. Hover
+  a chip for the details.
+- **Joystick → keys** (optional, off by default) for SnowRunner and RoadCraft,
+  which read no joystick axes. While the game is in front, your stick,
+  throttle, rudder or button box works as keys and mouse. SnowRunner: look
+  around, winch, diff lock, AWD, handbrake, clutch, map, lights and horn.
+  RoadCraft: crane move, rotate, raise and lower, and winch. The key map is a
+  file you can edit (*Edit the key map* on the game page), at
+  `%LOCALAPPDATA%\Preflight\stick-maps`. Nothing is sent to other windows. All
+  keys are let go when you switch away or the game closes. Wheels, gamepads and
+  controllers the game reads itself (SnowRunner's side panel, RoadCraft's
+  FarmStick) are never mapped.
+- **Wheel centring force** (optional, off by default) for Arma 3 and the ground
+  vehicles of Elite Dangerous, Star Citizen and War Thunder. These games let
+  you drive with a wheel but send it no force, so it feels loose. While the
+  game runs, Preflight holds a light centring spring and damping on a
+  force-feedback wheel (light, medium or strong, never more than 60% of the
+  wheel's force). It starts once the game has had time to open the wheel. If
+  the game drives the force itself, Preflight steps aside. A small helper,
+  `PreflightForce.exe`, does this through DirectInput and stops with the game.
+  The Wheel chip in Elite, Star Citizen and War Thunder now says how to bind a
+  wheel there.
+- **Assetto Corsa** joins the library (Steam). Triple screen uses the game's
+  own triple view, where each side screen is drawn at its own angle. Preflight
+  writes a 7680x1440 window and `MODE=TRIPLE` to `video.ini`, then spreads the
+  window over the three monitors. Every drive you start from the launcher is
+  spread until you close the launcher; then everything is put back. If
+  anti-aliasing is MSAA 4x or more, Preflight warns that it is heavy at that
+  width. You also get a wheel guide, controller chips, head tracking through
+  OpenTrack (the game reads TrackIR), and Save wheel setup for `controls.ini`.
+
 ## 0.2.2-beta — 2026-12-08
 
 - **SnowRunner triple screen draws the full picture, no longer stretched, and needs no

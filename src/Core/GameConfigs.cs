@@ -197,6 +197,48 @@ namespace Preflight.Core
     }
 
     /// <summary>
+    /// Assetto Corsa: Documents\Assetto Corsa\cfg\video.ini. [VIDEO] FULLSCREEN/WIDTH/HEIGHT and [CAMERA] MODE=TRIPLE (the game's own
+    /// triple projection; keys from Content Manager's source). Keys are written as "SECTION/KEY" because names like ENABLED repeat.
+    /// </summary>
+    public sealed class AssettoCorsaVideoIni : ConfigAdapter
+    {
+        public override string Describe => "video.ini";
+        public override string FindFile(GameDef g)
+        {
+            var f = Path.Combine(Paths.Documents, "Assetto Corsa", "cfg", "video.ini");
+            return File.Exists(f) ? f : null;
+        }
+        protected override IEnumerable<(string, string)> WideValues(Rect t) => new[]
+        {
+            ("VIDEO/FULLSCREEN", "0"), ("VIDEO/WIDTH", t.Width.ToString()), ("VIDEO/HEIGHT", t.Height.ToString()), ("CAMERA/MODE", "TRIPLE"),
+        };
+        protected override void Prepare(string file, Rect target)
+        {
+            var aa = Read(file, new[] { "VIDEO/AASAMPLES" })["VIDEO/AASAMPLES"];
+            if (int.TryParse(aa, out var n) && n >= 4)
+                Note = $"Anti-aliasing is MSAA {n}x: heavy at {target.Width} wide. If it stutters, lower it to 2x in the launcher's Video options.";
+        }
+        private static (string section, string key) Split(string k) { var i = k.IndexOf('/'); return (k.Substring(0, i), k.Substring(i + 1)); }
+        // the key line inside its own section only (.NET allows a lookbehind of any length)
+        protected override Regex KeyPattern(string k)
+        {
+            var (s, key) = Split(k);
+            return new Regex($@"(?m)(?<=^\[{Regex.Escape(s)}\][^\[]*)^{Regex.Escape(key)}=([^\r\n]*)\r?\n?");
+        }
+        protected override string Format(string k, string value) => $"{Split(k).key}={value}\r\n";
+        protected override string Insert(string text, string k, string value)
+        {
+            var (s, _) = Split(k);
+            var m = new Regex($@"(?m)^\[{Regex.Escape(s)}\][^\r\n]*\r?\n?").Match(text);
+            if (!m.Success) return text.TrimEnd('\r', '\n') + $"\r\n\r\n[{s}]\r\n" + Format(k, value);
+            var at = m.Index + m.Length;
+            var head = text.Substring(0, at);
+            if (!head.EndsWith("\n")) head += "\r\n";
+            return head + Format(k, value) + text.Substring(at);
+        }
+    }
+
+    /// <summary>
     /// Euro Truck Simulator 2 / American Truck Simulator: Documents\&lt;game&gt;\config.cfg, lines like <c>uset r_mode_width "7680"</c>.
     /// Borderless window the size of the three screens (SCS forum recipe); the console is switched on for g_mode.
     /// </summary>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
@@ -116,6 +117,44 @@ namespace Preflight
         public bool HasAction => Action != null;
     }
 
+    /// <summary>One kind of controller and what the game does with it (a chip on the game page, with the details as tooltip).</summary>
+    public sealed class PadChipVM
+    {
+        public PadGroup Group { get; private set; }
+        public string Glyph { get; private set; }
+        public string Title { get; private set; }
+        public string Status { get; private set; }
+        public string Tip { get; private set; }
+        public string Level { get; private set; }   // good | preflight | steam | partial | none | unknown (picks the colour)
+
+        public static bool Works(Compat c) => c == Compat.Native || c == Compat.Preflight || c == Compat.Partial || c == Compat.SteamInput;
+
+        private static readonly (PadGroup group, string glyph, string title, string covers)[] Kinds =
+        {
+            (PadGroup.Wheel, "", "Wheel", "Steering wheel, pedals, clutch, shifter and handbrake"),
+            (PadGroup.Flight, "", "Flight", "Joystick, throttle and rudder pedals"),
+            (PadGroup.Panel, "", "Panels", "Button boxes and side panels"),
+            (PadGroup.Gamepad, "", "Gamepad", "Xbox-style gamepads"),
+            (PadGroup.PlayStation, "", "PlayStation", "DualSense and DualShock"),
+        };
+
+        public static List<PadChipVM> For(GameDef g) => Kinds.Select(k =>
+        {
+            var s = PadTable.For(g, k.group);
+            string status, level;
+            switch (s.How)
+            {
+                case Compat.Native: status = "game"; level = "good"; break;
+                case Compat.Preflight: status = "Preflight"; level = "preflight"; break;
+                case Compat.SteamInput: status = "Steam Input"; level = "steam"; break;
+                case Compat.Partial: status = "partly"; level = "partial"; break;
+                case Compat.None: status = "not used"; level = "none"; break;
+                default: status = "checking"; level = "unknown"; break;
+            }
+            return new PadChipVM { Group = k.group, Glyph = k.glyph, Title = k.title, Status = status, Level = level, Tip = $"{k.covers}: {s.Label}.\n{s.Note}" };
+        }).ToList();
+    }
+
     public sealed class GameVM : Observable
     {
         public GameDef Def { get; }
@@ -130,6 +169,13 @@ namespace Preflight
         public bool CanTriple => Def.Modes.Any(m => m.NeedsWideRow) || Def.Modes.Any(m => m.Kind == ModeKind.Bridge);
         public bool Tracks => Def.HeadTracking;
         public bool Hotas => Def.Modes.Any(m => m.Kind == ModeKind.Bridge);
+
+        // controllers: one chip per kind (game page), and a plane / car icon on the card when the game uses them
+        public List<PadChipVM> PadChips => PadChipVM.For(Def);
+        public bool FlightPads => PadChipVM.Works(PadTable.For(Def, PadGroup.Flight).How);
+        public bool WheelPads => PadChipVM.Works(PadTable.For(Def, PadGroup.Wheel).How);
+        public string FlightTip => PadChips.First(c => c.Group == PadGroup.Flight).Tip;
+        public string WheelTip => PadChips.First(c => c.Group == PadGroup.Wheel).Tip;
 
         private string _dir; public string InstallDir { get => _dir; set { Set(ref _dir, value); Raise(nameof(Installed)); Raise(nameof(NotInstalled)); Raise(nameof(InstallText)); Raise(nameof(StatusText)); } }
         public bool Installed => _dir != null;
@@ -163,6 +209,24 @@ namespace Preflight
             set { Settings.Current.SetOpenTrack(Def.Id, value); Raise(nameof(OpenTrackAuto)); OpenTrackToggled?.Invoke(this, value); }
         }
         public void RefreshOpenTrack() => Raise(nameof(OpenTrackAuto));
+
+        // optional joystick → keys (games that don't read joysticks)
+        public bool ShowStickKeys => StickKeys.HasProfile(Def);
+        public Action<GameVM, bool> StickKeysToggled;
+        public bool StickKeysOn
+        {
+            get => Settings.Current.StickKeysOn(Def);
+            set { Settings.Current.SetStickKeys(Def.Id, value); Raise(nameof(StickKeysOn)); StickKeysToggled?.Invoke(this, value); }
+        }
+
+        // optional wheel centring force (games that let you drive with a wheel but send it no force)
+        public bool ShowWheelForce => WheelForce.Offered(Def);
+        public Action<GameVM, bool> WheelForceToggled;
+        public bool WheelForceOn
+        {
+            get => Settings.Current.WheelForceOn(Def);
+            set { Settings.Current.SetWheelForce(Def.Id, value); Raise(nameof(WheelForceOn)); WheelForceToggled?.Invoke(this, value); }
+        }
 
         public ObservableCollection<ModeVM> Modes { get; } = new ObservableCollection<ModeVM>();
         public ObservableCollection<CheckVM> Checks { get; } = new ObservableCollection<CheckVM>();

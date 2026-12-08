@@ -98,7 +98,7 @@ namespace Preflight
             _games.Clear();
             int i = 0;
             foreach (var g in GameCatalog.All)
-                _games.Add(new GameVM(g, i++) { OpenTrackToggled = OnOpenTrackToggled });
+                _games.Add(new GameVM(g, i++) { OpenTrackToggled = OnOpenTrackToggled, StickKeysToggled = OnStickKeysToggled, WheelForceToggled = OnWheelForceToggled });
             _view = new ListCollectionView(_games);
             _view.SortDescriptions.Add(new SortDescription(nameof(GameVM.NotInstalled), ListSortDirection.Ascending));
             _view.SortDescriptions.Add(new SortDescription(nameof(GameVM.Order), ListSortDirection.Ascending));
@@ -344,6 +344,36 @@ namespace Preflight
                     vm.Checks.Add(CheckVM.Ok("Head tracking on: OpenTrack starts and switches profile with the game").More(how));
                 else
                     vm.Checks.Add(CheckVM.Note("Head tracking available").More(how + " Switch it on above."));
+            }
+
+            if (StickKeys.HasProfile(g))
+            {
+                var skip = StickKeys.Defaults(g.Id).Skip;
+                var mappable = f.Devices.Where(d => (d.Group == PadGroup.Flight || d.Group == PadGroup.Panel)
+                                                    && (string.IsNullOrEmpty(skip) || !System.Text.RegularExpressions.Regex.IsMatch(d.Name ?? "", skip, System.Text.RegularExpressions.RegexOptions.IgnoreCase))).ToList();
+                var names = string.Join(", ", mappable.Select(d => d.Name).Distinct().Take(3));
+                const string what = "While the game is in front, the stick works as keys and mouse for the camera, winch and crane. Check that the keys match the game's Controls menu.";
+                if (Settings.Current.StickKeysOn(g))
+                    vm.Checks.Add((mappable.Count > 0 ? CheckVM.Ok($"Joystick → keys on: {names}") : CheckVM.Note("Joystick → keys is on, but no stick, throttle or button box is connected"))
+                        .More(what).With("Edit the key map", () => EditStickMap(g)));
+                else if (mappable.Count > 0)
+                    vm.Checks.Add(CheckVM.Note($"{names}: can work as keys in {g.Name}")
+                        .More($"{g.Name} doesn't read joysticks. Switch on Joystick → keys above. " + what));
+            }
+
+            if (WheelForce.Offered(g))
+            {
+                var wb = WheelForce.Base(f.Controllers);
+                var level = WheelForce.LevelOf(Settings.Current.WheelForceLevel);
+                const string what = "While the game runs, Preflight holds a light centring spring and damping on the wheel so it doesn't feel loose. " +
+                                    "If the game drives the wheel's force itself, Preflight steps aside. Your wheel's own app (MOZA Pit House, G HUB and others) may also have spring or damping settings.";
+                if (Settings.Current.WheelForceOn(g))
+                    vm.Checks.Add((wb != null ? CheckVM.Ok($"Wheel centring force on ({level.Name.ToLowerInvariant()}): {wb.Name}")
+                                              : CheckVM.Note("Wheel centring force is on, but no steering wheel is connected"))
+                        .More(what).With($"Make it {WheelForce.NextLevel(level.Name).ToLowerInvariant()}", () => CycleWheelForce(vm)));
+                else if (wb != null)
+                    vm.Checks.Add(CheckVM.Note($"{wb.Name}: Preflight can add a centring force in {g.Name}")
+                        .More($"{g.Name} sends the wheel no force of its own. Switch on Wheel centring force above. " + what));
             }
 
             if (g.HeadTracking && g.Tracking != HeadTrack.Mouse)
@@ -721,6 +751,35 @@ namespace Preflight
         }
 
         // ================= head tracking & controllers =================
+
+        private void OnStickKeysToggled(GameVM vm, bool on)
+        {
+            if (_facts != null && _facts.Games.TryGetValue(vm.Def.Id, out var gf)) BuildGame(vm, gf, _facts);
+            // Switched on while the game already runs: start now instead of at the next launch.
+            if (on && vm.Def.IsRunning()) StickKeys.Start(vm.Def, s => Log.Info(s));
+        }
+
+        private void OnWheelForceToggled(GameVM vm, bool on)
+        {
+            if (_facts != null && _facts.Games.TryGetValue(vm.Def.Id, out var gf)) BuildGame(vm, gf, _facts);
+            if (!on) WheelForce.Stop();
+            else if (vm.Def.IsRunning()) WheelForce.Start(vm.Def, s => Log.Info(s), soon: true);   // switched on mid-game
+        }
+
+        private void CycleWheelForce(GameVM vm)
+        {
+            Settings.Current.WheelForceLevel = WheelForce.NextLevel(Settings.Current.WheelForceLevel);
+            Settings.Current.Save();
+            if (_facts != null && _facts.Games.TryGetValue(vm.Def.Id, out var gf)) BuildGame(vm, gf, _facts);
+            if (vm.Def.IsRunning()) { WheelForce.Stop(); WheelForce.Start(vm.Def, s => Log.Info(s), soon: true); }
+        }
+
+        private static void EditStickMap(GameDef g)
+        {
+            StickKeys.Load(g);   // writes the starting map the first time
+            try { Process.Start(new ProcessStartInfo("notepad.exe", "\"" + StickKeys.FileFor(g.Id) + "\"") { UseShellExecute = true }); }
+            catch (Exception ex) { Log.Warn($"Could not open the key map: {ex.Message}"); }
+        }
 
         private void OnOpenTrackToggled(GameVM vm, bool on)
         {
@@ -1337,7 +1396,7 @@ namespace Preflight
         // ================= demo (screenshots only) =================
 
         public static string DemoGame;
-        public static bool DemoLaunch;
+        public static bool DemoLaunch, DemoTop;
 
         /// <summary>Opens a game's page for a screenshot, or plays its launch screen with sample steps. Nothing is started or changed.</summary>
         private async Task DemoAsync()
@@ -1347,6 +1406,7 @@ namespace Preflight
             if (vm == null) return;
             Library.SelectedItem = vm;
             await Task.Delay(1500);   // artwork
+            if (DemoTop) return;
             if (!DemoLaunch)
             {
                 _allIssues.Add(vm.Def.Id);

@@ -201,6 +201,16 @@ namespace Preflight.Core
                 "language=\"English\";\r\ndisplayMode=2;\r\nwinX=16;\r\nwinY=32;\r\nwinWidth=2560;\r\nwinHeight=1440;\r\nrenderWidth=2560;\r\nrenderHeight=1440;\r\nvsync=1;\r\n",
                 new[] { "displayMode=0;", "winX=-2560;", "winWidth=7680;", "renderWidth=7680;", "vsync=1;" }));
 
+            Check("Assetto Corsa video.ini round trip, keys kept to their section (temp copy)", () =>
+            {
+                RoundTrip(new AssettoCorsaVideoIni(),
+                    "[OTHER]\r\nWIDTH=999\r\n\r\n[VIDEO]\r\nFULLSCREEN=1\r\nWIDTH=2560\r\nHEIGHT=1440\r\nREFRESH=165\r\nINDEX=0\r\n\r\n[CAMERA]\r\n\r\n[POST_PROCESS]\r\nENABLED=1\r\n",
+                    new[] { "[OTHER]\r\nWIDTH=999\r\n", "FULLSCREEN=0\r\n", "[VIDEO]\r\nFULLSCREEN=0\r\nWIDTH=7680\r\nHEIGHT=1440\r\n", "[CAMERA]\r\nMODE=TRIPLE\r\n", "ENABLED=1" });
+                return RoundTrip(new AssettoCorsaVideoIni(),
+                    "[VIDEO]\r\nFULLSCREEN=1\r\nWIDTH=2560\r\nHEIGHT=1440\r\n\r\n[CAMERA]\r\nMODE=DEFAULT\r\n\r\n[MIRROR]\r\nWIDTH=512\r\n",
+                    new[] { "[CAMERA]\r\nMODE=TRIPLE\r\n", "[MIRROR]\r\nWIDTH=512\r\n", "WIDTH=7680\r\n" }, new[] { "MODE=DEFAULT" });
+            });
+
             Check("ETS2/ATS config.cfg round trip (temp copy)", () => RoundTrip(new TruckConfigCfg(),
                 "# prism3d variable config data\r\n\r\nuset r_fullscreen \"1\"\r\nuset r_mode_width \"2560\"\r\nuset r_mode_height \"1440\"\r\nuset g_trackir \"0\"\r\n",
                 new[] { "uset r_mode_width \"7680\"", "uset r_mode_height \"1440\"", "uset r_fullscreen \"0\"", "uset r_windowed_borderless \"1\"", "uset g_trackir \"0\"" }));
@@ -217,6 +227,68 @@ namespace Preflight.Core
                     return r + "; monitor setup file written";
                 }
                 finally { try { Directory.Delete(Path.Combine(Path.GetTempPath(), "MonitorSetup"), true); } catch { } }
+            });
+
+            Check("Joystick → keys: buttons, axes with hysteresis, hat, mouse, focus (simulated stick)", () =>
+            {
+                var p = new StickProfile { Binds = {
+                    new StickBind { Input = "button 1", Key = "F" },
+                    new StickBind { Input = "x+", Key = "D" },
+                    new StickBind { Input = "y-", Mouse = "up", Speed = 800, Deadzone = 0 },
+                    new StickBind { Input = "pov down", Mouse = "wheel down" },
+                    new StickBind { Input = "button 2", Key = "F" },                         // shares F with button 1
+                    new StickBind { Device = "throttle", Input = "button 1", Key = "T" },    // other device: ignored for the stick
+                } };
+                var e = new StickEngine(p);
+                var s = new StickInput { Kind = "stick" };
+                var all = new List<StickInput> { s };
+                string Keys((List<StickEngine.KeyEvent> keys, int dx, int dy, int wheel) r) => string.Join(" ", r.keys.Select(k => (k.Down ? "+" : "-") + k.Key));
+                s.Buttons = 1; Assert(Keys(e.Step(all, 0.01, true)) == "+F", "button 1 should press F");
+                s.Buttons = 3; Assert(Keys(e.Step(all, 0.01, true)) == "", "button 2 on the same key: nothing new");
+                s.Buttons = 2; Assert(Keys(e.Step(all, 0.01, true)) == "", "F still held by button 2");
+                s.Buttons = 0; Assert(Keys(e.Step(all, 0.01, true)) == "-F", "both released: F up");
+                s.Axes[0] = 0.6; Assert(Keys(e.Step(all, 0.01, true)) == "+D", "x past 0.5 presses D");
+                s.Axes[0] = 0.4; Assert(Keys(e.Step(all, 0.01, true)) == "", "hysteresis keeps D down at 0.4");
+                s.Axes[0] = 0.3; Assert(Keys(e.Step(all, 0.01, true)) == "-D", "under 0.35 releases D");
+                s.Axes[1] = -1; var m = e.Step(all, 0.5, true); Assert(m.dy == -400 && m.dx == 0, $"full forward for 0.5 s at 800 px/s: dy {m.dy}");
+                s.Axes[1] = 0; s.Pov = 18000; int notches = 0; for (int i = 0; i < 3; i++) notches += e.Step(all, 0.1, true).wheel;
+                Assert(notches == -2, $"hat down 0.3 s: two wheel steps down, got {notches}");
+                s.Pov = -1; s.Buttons = 1; e.Step(all, 0.01, true);
+                Assert(Keys(e.Step(all, 0.01, false)) == "-F", "another window in front: keys released");
+                Assert(Keys(e.Step(all, 0.01, false)) == "", "and nothing sent while it stays in front");
+                foreach (var id in new[] { "snowrunner", "roadcraft" })
+                {
+                    var d = StickKeys.Defaults(id);
+                    var back = Json.Read<StickProfile>(Json.Write(d));
+                    Assert(back.Binds.Count == d.Binds.Count && back.Binds.All(b => b.Device == "stick"), id + ": key map survives JSON");
+                    foreach (var b in d.Binds.Where(b => b.Key != null)) Assert(Output.Scan(b.Key).scan != 0, $"{id}: unknown key {b.Key}");
+                }
+                Assert(Output.Scan("Up").ext && !Output.Scan("W").ext && Output.Scan("LShift").scan == 0x2A && Output.Scan("1").scan == 0x02, "scan codes");
+                return $"ok; this PC: {Sticks.Find(null).Count} stick(s)/throttle(s)/rudder(s)/panel(s) readable";
+            });
+
+            Check("Wheel centring force: games, levels, arguments, helper runs (lists devices only)", () =>
+            {
+                Assert(WheelForce.Offered(GameCatalog.All.First(g => g.Id == "arma-3")) && !WheelForce.Offered(GameCatalog.All.First(g => g.Id == "snowrunner")),
+                       "offered for Arma 3, not for SnowRunner (which has its own force feedback)");
+                Assert(WheelForce.ShortId("HID\\VID_346E&PID_0006&MI_00") == "346E:0006" && WheelForce.ShortId("nothing") == null, "short wheel id");
+                Assert(WheelForce.LevelOf("strong").Spring == 50 && WheelForce.LevelOf("???").Name == "Medium", "levels");
+                Assert(WheelForce.NextLevel("Strong") == "Light" && WheelForce.NextLevel("Light") == "Medium", "level cycle");
+                Assert(WheelForce.Arguments("VID_346E&PID_0006", WheelForce.LevelOf("Medium"), 42) == "--vidpid 346E:0006 --spring 35 --damper 25 --pid 42", "helper arguments");
+                Assert(WheelForce.Arguments(null, WheelForce.LevelOf("Light"), 0) == "--spring 20 --damper 15", "no wheel id: first force-feedback wheel");
+                Assert(WheelForce.Levels.All(l => l.Spring <= 60 && l.Damper <= 60), "levels stay under the helper's 60% cap");
+                Assert(WheelForce.Describe("busy another program already drives this wheel's force feedback", WheelForce.Levels[0]).Contains("stepped aside"), "busy line");
+                Assert(WheelForce.Describe("holding MOZA R3 Base: spring 35%, damping 25%", WheelForce.Levels[1]) == "Wheel centring force on MOZA R3 Base (medium).", "holding line");
+                Assert(WheelForce.Describe("stopped the game closed", WheelForce.Levels[1]) == null, "stopped lines stay in the log");
+                var psi = new System.Diagnostics.ProcessStartInfo(WheelForce.Extract(), "--list") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+                using (var p = System.Diagnostics.Process.Start(psi))
+                {
+                    var outText = p.StandardOutput.ReadToEnd();
+                    if (!p.WaitForExit(10000)) { p.Kill(); throw new Exception("helper did not finish"); }
+                    Assert(p.ExitCode == 0 && outText.Contains("done"), $"helper --list: exit {p.ExitCode}, {outText.Trim()}");
+                    var ffb = outText.Split('\n').Where(l => l.StartsWith("ffb-device")).Select(l => l.Substring(11).Trim()).ToList();
+                    return "ok; force-feedback devices on this PC: " + (ffb.Count == 0 ? "none" : string.Join(", ", ffb));
+                }
             });
 
             Check("SnowRunner settings keep their trailing NUL (temp copy)", () =>

@@ -32,6 +32,12 @@ When you quit, everything goes back the way it was.
   work, or whether Steam Input is the better choice.
 - **Wheels.** Per-brand steps (MOZA, Logitech, Thrustmaster, Fanatec and
   others) for each game. Saves and restores your wheel setup and bindings.
+- **Joystick → keys (optional).** In SnowRunner and RoadCraft, which read no
+  joysticks, your stick, throttle or button box works as keys and mouse
+  (camera, winch, crane), from a key map you can edit.
+- **Wheel centring force (optional).** In Arma 3 and the ground vehicles of
+  Elite Dangerous, Star Citizen and War Thunder, which send the wheel no force,
+  Preflight holds a light spring and damping.
 - **Known issues.** The most reported bugs of each game, with links to the
   sources (Steam, official forums, vendors). Each one says whether Preflight
   fixes it (✓), fixes part of it, whether a few steps fix it, or whether there
@@ -56,9 +62,10 @@ When you quit, everything goes back the way it was.
 | Shadows of Doubt | ✓ [DoubtSpan](https://github.com/hubertdungen/doubtspan) | | |
 | SpaceBourne 2 | ✓ [SB2 HOTAS](https://github.com/hubertdungen/SpaceBourne2-HOTAS) | UDP | HOTAS/HOSAS and head tracking through the bridge |
 | Elite Dangerous | experimental | TrackIR | Native HOTAS |
-| SnowRunner | experimental, full picture | mouse-look (experimental) | Wheels. A small helper (`version.dll`) makes the game see the whole row as one monitor, for the session only. MSAA becomes TAA for the session |
-| RoadCraft | experimental | mouse-look (experimental) | Wheels |
-| Arma 3 | experimental | TrackIR | BattlEye-friendly |
+| SnowRunner | experimental, full picture | mouse-look (experimental) | Wheels. A small helper (`version.dll`) makes the game see the whole row as one monitor, for the session only. MSAA becomes TAA for the session. Optional Joystick → keys |
+| RoadCraft | experimental | mouse-look (experimental) | Wheels. Optional Joystick → keys |
+| Arma 3 | experimental | TrackIR | BattlEye-friendly. Optional wheel centring force |
+| Assetto Corsa | experimental, the game's own triple view | TrackIR | Wheels. Every drive started from the launcher stays spread until you close the launcher. Not yet tested in a real game |
 | Euro Truck Simulator 2 | experimental | TrackIR | Wheels. Not yet tested in a real game |
 | American Truck Simulator | experimental | TrackIR | Wheels. Not yet tested in a real game |
 | DCS World | experimental | TrackIR | 3-monitor setup with the menus on the centre screen. Not yet tested in a real game |

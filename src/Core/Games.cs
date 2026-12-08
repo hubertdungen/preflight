@@ -46,6 +46,7 @@ namespace Preflight.Core
         public bool LaunchesFromDir;        // PlayNormal already starts the right program for any install folder
         public Func<List<string>> Controls; // files that hold the game's control bindings (for Save/Restore controls)
         public Action<GameDef, Action<string>> BeforePlay;   // small fixes applied before every start (game closed)
+        public bool AgainFromLauncher;      // the game goes back to its launcher after each drive: the triple session spans the next one too
 
         /// <summary>Where the game is: a folder you chose, Steam (or the game's own detector), Epic, GOG or the Xbox app.</summary>
         public GameInstall Where()
@@ -262,6 +263,16 @@ namespace Preflight.Core
                     Modes = { Play(), Triple(ModeKind.HubTriple, null, true,
                         "Windowed 7680x1440 in Arma3.cfg, borderless over the three monitors. In-game, pick the Triple-head aspect ratio for correct FOV and HUD.", experimental: true) },
                     Notes = "BattlEye: Preflight only edits Arma3.cfg and moves the window, like dragging it.",
+                },
+                new GameDef
+                {
+                    Id = "assetto-corsa", Wheel = Wheels.AssettoCorsa(), Tracking = HeadTrack.TrackIR, Name = "Assetto Corsa", Tagline = "Racing sim (Kunos)", SteamAppId = 244210,
+                    Detect = () => Steam.GameDir(244210), Processes = new[] { "acs" }, Launchers = new[] { "AssettoCorsa", "Content Manager", "AssettoCorsa_original" },
+                    PlayNormal = g => Steam.Run(244210), LaunchHint = g => "Pick a car and a track in the launcher, then press Drive.",
+                    Wide = new AssettoCorsaVideoIni(), AgainFromLauncher = true,
+                    Modes = { Play(), Triple(ModeKind.HubTriple, null, true,
+                        "Turns on the game's own triple-screen view (each side screen drawn at its angle) with a 7680x1440 window in video.ini, then spreads it over the three monitors. Every drive from the launcher is spread until you close the launcher; then everything is put back.", experimental: true) },
+                    Notes = "Set the screen angle, size and bezels in the game's Triple screen app the first time. Works with Content Manager too (close it before you start, it rewrites video.ini).",
                 },
                 TruckSim("ets2", "Euro Truck Simulator 2", "Truck driving across Europe", 227300, "eurotrucks2"),
                 TruckSim("ats", "American Truck Simulator", "Truck driving across the USA", 270880, "amtrucks"),

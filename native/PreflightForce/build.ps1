@@ -1,0 +1,22 @@
+# Builds PreflightForce.exe (x64, static CRT) into src\Resources, where Preflight embeds it.
+# Needs Visual Studio with the "Desktop development with C++" workload.
+$ErrorActionPreference = 'Stop'
+$here = $PSScriptRoot
+$out = Join-Path $here '..\..\src\Resources'
+New-Item -ItemType Directory -Force $out | Out-Null
+$out = (Resolve-Path $out).Path
+
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+if (-not $vs) { throw 'Visual Studio C++ tools not found.' }
+$vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+$env:Path = (Split-Path $vswhere) + ';' + $env:Path   # vcvars64.bat looks for vswhere.exe on PATH
+
+$obj = Join-Path $env:TEMP 'preflight-force-build'
+New-Item -ItemType Directory -Force $obj | Out-Null
+$cmd = "`"$vcvars`" >nul && cl /nologo /O2 /MT /W4 /EHsc /GS /guard:cf /DUNICODE /D_UNICODE `"$here\PreflightForce.cpp`" /Fo`"$obj\\`" " +
+       "/link /SUBSYSTEM:CONSOLE /OUT:`"$obj\PreflightForce.exe`" /PDB:`"$obj\PreflightForce.pdb`" /DEBUG /OPT:REF /OPT:ICF dinput8.lib dxguid.lib user32.lib"
+cmd /c $cmd
+if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)." }
+Copy-Item "$obj\PreflightForce.exe" "$out\PreflightForce.exe" -Force
+Get-Item "$out\PreflightForce.exe" | Select-Object FullName, Length

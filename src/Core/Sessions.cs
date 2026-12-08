@@ -36,6 +36,8 @@ namespace Preflight.Core
             try
             {
                 if (Settings.Current.StartsOpenTrack(g)) StartHeadTracking(g, ct);
+                if (m.Kind != ModeKind.Bridge && Settings.Current.StickKeysOn(g)) StickKeys.Start(g, Say);
+                if (m.Kind != ModeKind.Bridge && Settings.Current.WheelForceOn(g)) WheelForce.Start(g, Say);
                 if (g.BeforePlay != null && m.Kind != ModeKind.Bridge && !g.IsRunning())
                 {
                     try { g.BeforePlay(g, Say); }
@@ -229,14 +231,22 @@ namespace Preflight.Core
 
                 var wait = new WaitOptions { ProcessNames = g.Processes, LauncherNames = g.Launchers, IdleSeconds = 300 };
                 if (g.Processes.Length == 0) wait.Finder = () => WindowSpan.FindUnder(dir, g.Launchers);
-                var (proc, hwnd) = WindowSpan.WaitForWindow(wait, ct, Say);
-                Say($"Found {proc.ProcessName}. Spreading its window to {plan.Target}…");
-                hwnd = WindowSpan.Stabilize(proc, hwnd, plan.Target, 45, 25, ct, Say);
-                Say($"{g.Name} spans {plan.Target.Width}x{plan.Target.Height}. Have a good one — everything goes back when you quit.");
-                var helperExe = SpanHook.ActiveExe;
-                if (helperExe != null) Task.Run(() => { try { SpanHook.WatchFps(helperExe, proc, g.Name, Say, ct); } catch (Exception ex) { Log.Warn("fps watch: " + ex.Message); } });
-                WindowSpan.Watch(proc, hwnd, plan.Target, true, ct, Say);
-                Say($"{g.Name} closed.");
+                for (int run = 0; ; run++)
+                {
+                    Process proc; IntPtr hwnd;
+                    try { (proc, hwnd) = WindowSpan.WaitForWindow(wait, ct, Say); }
+                    catch (SessionCancelledException) when (run > 0) { break; }   // launcher closed after a drive: done
+                    Say($"Found {proc.ProcessName}. Spreading its window to {plan.Target}…");
+                    hwnd = WindowSpan.Stabilize(proc, hwnd, plan.Target, 45, 25, ct, Say);
+                    Say($"{g.Name} spans {plan.Target.Width}x{plan.Target.Height}. Have a good one — everything goes back when you quit.");
+                    var helperExe = SpanHook.ActiveExe;
+                    var shown = proc;
+                    if (helperExe != null) Task.Run(() => { try { SpanHook.WatchFps(helperExe, shown, g.Name, Say, ct); } catch (Exception ex) { Log.Warn("fps watch: " + ex.Message); } });
+                    WindowSpan.Watch(proc, hwnd, plan.Target, true, ct, Say);
+                    Say($"{g.Name} closed.");
+                    if (!g.AgainFromLauncher || !WindowSpan.AnyRunning(g.Launchers)) break;
+                    Say("Back in the launcher: the next drive is spread over the three monitors too. Close the launcher to put everything back.");
+                }
             }
             finally { Cleanup(state, null, Say); }
         }

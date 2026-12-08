@@ -198,11 +198,12 @@ namespace Preflight.Core
                 .Do("Map it with AntiMicroX and reverse the swapped axes there.")
                 .Link("Steam thread", Steam("1465360", "0/4849904631721344512")),
 
-            I("snowrunner", IssueFix.Steps, "Flight stick, FarmStick or side panel can't be used next to the wheel")
+            I("snowrunner", IssueFix.Fixes, "Flight stick, FarmStick or side panel can't be used next to the wheel")
                 .Hits("Joysticks, FarmStick, button boxes")
                 .Now("SnowRunner has no joystick axes; only the Logitech/Saitek side panel has a preset, and it clashes with some wheels.")
+                .Does("Joystick → keys (switch on the game page, optional) turns the stick into keys and mouse while SnowRunner is in front: look around, winch, diff lock, AWD and more, from a key map you can edit.")
                 .For(c => c.HasFlight || c.HasPanel, c => c.Named(d => d.Group == PadGroup.Flight || d.Group == PadGroup.Panel))
-                .Do("Map the stick to keys with JoyToKey or AntiMicroX (crane, winch, camera).",
+                .Do("Switch on Joystick → keys on SnowRunner's page; check the keys against the game's Controls menu (Edit the key map).",
                     "Or run the crane with a gamepad or the mouse and drive with the wheel.")
                 .Link("Steam: G920 + side panel", Steam("1465360", "0/5717866822617386366"))
                 .Link("Steam: joysticks", Steam("1465360", "0/3415433928538938428")),
@@ -231,11 +232,12 @@ namespace Preflight.Core
                     "Rotation 900° in the Thrustmaster panel.")
                 .Link("TX/T300 settings", "https://www.briankoponen.com/roadcraft-thrustmaster-tx-t300-settings/"),
 
-            I("roadcraft", IssueFix.Steps, "Flight sticks only work through key mappers")
+            I("roadcraft", IssueFix.Fixes, "Flight sticks only work through key mappers")
                 .Hits("T.16000M and other joysticks")
                 .Now("No joystick axes yet; the Thrustmaster FarmStick is supported since update 7.1 (June 2026).")
+                .Does("Joystick → keys (switch on the game page, optional) is a key mapper built in: the stick runs the crane (move, rotate, raise, lower, winch) while RoadCraft is in front.")
                 .For(c => c.HasFlight, c => c.Named(d => d.Group == PadGroup.Flight))
-                .Do("Map the stick to keys with JoyToKey for the crane and camera; switching devices can glitch.",
+                .Do("Switch on Joystick → keys on RoadCraft's page; check the keys against the game's Controls menu (Edit the key map). Switching devices can glitch.",
                     "A FarmStick works natively after update 7.1.")
                 .Link("Steam: T.16000 with JoyToKey", Steam("2104890", "0/600779350028080444"))
                 .Link("Patch 7.1 notes", "https://patchbot.io/games/roadcraft/articles/685-patch-71-vehicle-mod-editor"),

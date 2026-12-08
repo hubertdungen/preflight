@@ -33,6 +33,12 @@ três ecrãs. Quando sais, repõe tudo como estava.
 - **Volantes.** Passos por marca (MOZA, Logitech, Thrustmaster, Fanatec e
   outras) para cada jogo. Guarda e repõe a configuração do volante e os
   bindings.
+- **Joystick → teclas (opcional).** No SnowRunner e no RoadCraft, que não leem
+  joysticks, o stick, o throttle ou a button box funcionam como teclas e rato
+  (câmara, guincho, grua), a partir de um mapa de teclas que podes editar.
+- **Força de centragem no volante (opcional).** No Arma 3 e nos veículos de
+  terra do Elite Dangerous, Star Citizen e War Thunder, que não mandam força
+  ao volante, o Preflight segura uma mola e um amortecimento leves.
 - **Problemas conhecidos.** Os bugs mais reportados de cada jogo, com links
   para as fontes (Steam, fóruns oficiais, fabricantes). Cada um diz se o
   Preflight corrige (✓), corrige em parte, se se resolve em alguns passos ou
@@ -58,9 +64,10 @@ três ecrãs. Quando sais, repõe tudo como estava.
 | Shadows of Doubt | ✓ [DoubtSpan](https://github.com/hubertdungen/doubtspan) | | |
 | SpaceBourne 2 | ✓ [SB2 HOTAS](https://github.com/hubertdungen/SpaceBourne2-HOTAS) | UDP | HOTAS/HOSAS e head tracking através da bridge |
 | Elite Dangerous | experimental | TrackIR | HOTAS nativo |
-| SnowRunner | experimental, imagem completa | mouse-look (experimental) | Volantes. Um pequeno ajudante (`version.dll`) faz o jogo ver a fila inteira como um só monitor, só durante a sessão. O MSAA passa a TAA na sessão |
-| RoadCraft | experimental | mouse-look (experimental) | Volantes |
-| Arma 3 | experimental | TrackIR | Compatível com o BattlEye |
+| SnowRunner | experimental, imagem completa | mouse-look (experimental) | Volantes. Um pequeno ajudante (`version.dll`) faz o jogo ver a fila inteira como um só monitor, só durante a sessão. O MSAA passa a TAA na sessão. Joystick → teclas opcional |
+| RoadCraft | experimental | mouse-look (experimental) | Volantes. Joystick → teclas opcional |
+| Arma 3 | experimental | TrackIR | Compatível com o BattlEye. Força de centragem no volante opcional |
+| Assetto Corsa | experimental, vista triple do próprio jogo | TrackIR | Volantes. Cada corrida lançada do launcher fica espalhada até fechares o launcher. Ainda não testado num jogo real |
 | Euro Truck Simulator 2 | experimental | TrackIR | Volantes. Ainda não testado num jogo real |
 | American Truck Simulator | experimental | TrackIR | Volantes. Ainda não testado num jogo real |
 | DCS World | experimental | TrackIR | Configuração de 3 monitores com os menus no centro. Ainda não testado num jogo real |

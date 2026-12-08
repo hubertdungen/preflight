@@ -46,6 +46,25 @@ namespace Preflight.Core
             Save();
         }
 
+        public Dictionary<string, bool> StickKeys { get; set; } = new Dictionary<string, bool>();      // per game; missing = off
+        public bool StickKeysOn(GameDef g) => g != null && Core.StickKeys.HasProfile(g) && StickKeys != null && StickKeys.TryGetValue(g.Id, out var on) && on;
+        public void SetStickKeys(string id, bool on)
+        {
+            if (StickKeys == null) StickKeys = new Dictionary<string, bool>();
+            StickKeys[id] = on;
+            Save();
+        }
+
+        public Dictionary<string, bool> WheelForce { get; set; } = new Dictionary<string, bool>();     // per game; missing = off
+        public string WheelForceLevel { get; set; } = "Medium";                                         // Light, Medium or Strong
+        public bool WheelForceOn(GameDef g) => g != null && Core.WheelForce.Offered(g) && WheelForce != null && WheelForce.TryGetValue(g.Id, out var on) && on;
+        public void SetWheelForce(string id, bool on)
+        {
+            if (WheelForce == null) WheelForce = new Dictionary<string, bool>();
+            WheelForce[id] = on;
+            Save();
+        }
+
         public void Save()
         {
             try { Json.WriteFile(Paths.Settings, this); }

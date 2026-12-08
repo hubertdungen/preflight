@@ -33,7 +33,7 @@ namespace Preflight
             }
 
             // Demo runs change nothing, so they may open next to a running Preflight.
-            bool demo = args.Contains("--demo") || args.Contains("--demo-launch") || args.Contains("--demo-tour");
+            bool demo = args.Contains("--demo") || args.Contains("--demo-launch") || args.Contains("--demo-tour") || args.Contains("--demo-page");
             bool first = true;
             if (!demo) _single = new Mutex(true, @"Local\DLForge.Preflight", out first);
             if (!first)
@@ -61,10 +61,11 @@ namespace Preflight
 
             // Demo helpers for screenshots: --demo <game> opens that game's page at Known issues;
             // --demo-launch <game> plays the launch screen with sample steps (nothing is started or changed).
-            foreach (var flag in new[] { "--demo", "--demo-launch" })
+            // --demo-page <game> opens that game's page at the top.
+            foreach (var flag in new[] { "--demo", "--demo-launch", "--demo-page" })
             {
                 int i = args.IndexOf(flag);
-                if (i >= 0 && e.Args.Length > i + 1) { Preflight.MainWindow.DemoGame = args[i + 1]; Preflight.MainWindow.DemoLaunch = flag == "--demo-launch"; }
+                if (i >= 0 && e.Args.Length > i + 1) { Preflight.MainWindow.DemoGame = args[i + 1]; Preflight.MainWindow.DemoLaunch = flag == "--demo-launch"; Preflight.MainWindow.DemoTop = flag == "--demo-page"; }
             }
             // --demo-tour walks through the library, a game page, its known issues and the launch screen (for the video).
             if (args.Contains("--demo-tour")) Preflight.MainWindow.DemoGame = "tour";

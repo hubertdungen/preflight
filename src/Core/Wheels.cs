@@ -381,7 +381,7 @@ namespace Preflight.Core
                 var fit = new WheelFit
                 {
                     Official = false,
-                    Status = $"{w.Name}: works as a generic DirectInput controller. Arma 3 has no real wheel force feedback.",
+                    Status = $"{w.Name}: works as a generic DirectInput controller. Arma 3 has no real wheel force feedback; Preflight's optional Wheel centring force adds a light spring and damping.",
                 };
                 fit.Steps.Add("Options › Controls › Controllers: enable the wheel, then Customize › Show, and check the steering reaches ±100.");
                 fit.Steps.Add("Bind exactly ONE axis to Car Left and Car Right (analog). Two bound axes shrink the steering lock.");
@@ -399,6 +399,29 @@ namespace Preflight.Core
                 Path.Combine(Paths.Documents, "Arma 3", "*.Arma3Profile"),
                 Path.Combine(Paths.Documents, "Arma 3 - Other Profiles", "*", "*.Arma3Profile"))
                 .Where(f => !f.EndsWith(".vars.Arma3Profile", StringComparison.OrdinalIgnoreCase)).ToList(),
+        };
+
+        /// <summary>Assetto Corsa: any DirectInput wheel with force feedback, set up in the launcher's Controls.</summary>
+        public static WheelGuide AssettoCorsa() => new WheelGuide
+        {
+            Source = "Kunos (any DirectInput wheel)",
+            Fit = w =>
+            {
+                var fit = new WheelFit { Official = true, Status = $"{w.Name}: Assetto Corsa supports any DirectInput wheel with force feedback." };
+                fit.Steps.Add("Launcher › Options › Controls: input method Wheel, pick your wheel and calibrate steering, throttle, brake and clutch.");
+                fit.Steps.Add("Set the same rotation (degrees) in the wheel software and in Controls (900° is common).");
+                fit.Steps.Add("Force feedback strength: the gain in Controls › Force feedback; keep clipping low.");
+                fit.Steps.AddRange(SteamInputSteps);
+                return fit;
+            },
+            Problems =
+            {
+                "Bindings follow the order Windows lists the devices in (controls.ini): after plugging something into another USB port they can swap. Save wheel setup in Preflight once it works, or let Content Manager fix the order.",
+                "With Custom Shaders Patch installed, if force feedback acts up, turn off CSP's wheel extensions (e.g. the Logitech one) first.",
+            },
+            SettingsFiles = () => Existing(
+                Path.Combine(Paths.Documents, "Assetto Corsa", "cfg", "controls.ini"),
+                Path.Combine(Paths.Documents, "Assetto Corsa", "cfg", "controllers", "*.ini")),
         };
 
         /// <summary>Euro Truck Simulator 2 / American Truck Simulator: every DirectInput wheel works; set up with the Input Wizard.</summary>

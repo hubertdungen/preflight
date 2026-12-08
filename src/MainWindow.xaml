@@ -77,7 +77,9 @@
                     <StackPanel Orientation="Horizontal" TextElement.Foreground="#F1F5F9">
                         <TextBlock Text="&#xE7F4;" FontFamily="{StaticResource Icons}" FontSize="11" ToolTip="Triple screen" Visibility="{Binding CanTriple, Converter={StaticResource Vis}}" Margin="0,0,6,0"/>
                         <TextBlock Text="&#xE8B8;" FontFamily="{StaticResource Icons}" FontSize="11" ToolTip="Head tracking" Visibility="{Binding Tracks, Converter={StaticResource Vis}}" Margin="0,0,6,0"/>
-                        <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource Icons}" FontSize="11" ToolTip="HOTAS bridge" Visibility="{Binding Hotas, Converter={StaticResource Vis}}"/>
+                        <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource Icons}" FontSize="11" ToolTip="HOTAS bridge" Visibility="{Binding Hotas, Converter={StaticResource Vis}}" Margin="0,0,6,0"/>
+                        <TextBlock Text="&#xE709;" FontFamily="{StaticResource Icons}" FontSize="11" ToolTip="{Binding FlightTip}" Visibility="{Binding FlightPads, Converter={StaticResource Vis}}" Margin="0,0,6,0"/>
+                        <TextBlock Text="&#xE804;" FontFamily="{StaticResource Icons}" FontSize="11" ToolTip="{Binding WheelTip}" Visibility="{Binding WheelPads, Converter={StaticResource Vis}}"/>
                     </StackPanel>
                 </Border>
             </Grid>
@@ -419,6 +421,57 @@
 
                     <CheckBox Style="{StaticResource Switch}" Content="{Binding TrackingLabel}" IsChecked="{Binding OpenTrackAuto}" Margin="2,6,0,0" x:Name="OpenTrackBox"
                               Visibility="{Binding ShowOpenTrack, Converter={StaticResource Vis}}"/>
+                    <CheckBox Style="{StaticResource Switch}" Content="Joystick → keys: stick, throttle or button box for the camera, winch and crane (optional)" IsChecked="{Binding StickKeysOn}" Margin="2,6,0,0"
+                              Visibility="{Binding ShowStickKeys, Converter={StaticResource Vis}}"
+                              ToolTip="The game doesn't read joysticks. While it is in front, Preflight turns your stick into keys and mouse movement, from a key map you can edit. Nothing is sent to other windows."/>
+                    <CheckBox Style="{StaticResource Switch}" Content="Wheel centring force: a light spring and damping for driving with a wheel (optional)" IsChecked="{Binding WheelForceOn}" Margin="2,6,0,0"
+                              Visibility="{Binding ShowWheelForce, Converter={StaticResource Vis}}"
+                              ToolTip="The game sends your wheel no force of its own, so it can feel loose. While the game runs, Preflight holds a light centring spring and damping on a force-feedback wheel. If the game drives the force itself, Preflight steps aside."/>
+
+                    <!-- controllers: what the game does with each kind (hover a chip for the details) -->
+                    <ItemsControl ItemsSource="{Binding PadChips}" Margin="0,12,0,0">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border x:Name="Chip" CornerRadius="14" Padding="10,4,12,4" Margin="0,0,8,8" BorderThickness="1"
+                                        Background="{DynamicResource GoodSoft}" BorderBrush="{DynamicResource Line}" ToolTip="{Binding Tip}" ToolTipService.InitialShowDelay="150">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="Glyph" Text="{Binding Glyph}" FontFamily="{StaticResource Icons}" FontSize="13" Foreground="{DynamicResource Good}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                        <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Text}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="State" Text="{Binding Status}" Foreground="{DynamicResource Good}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Level}" Value="preflight">
+                                        <Setter TargetName="Chip" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                        <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Accent}"/>
+                                        <Setter TargetName="State" Property="Foreground" Value="{DynamicResource Accent}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Level}" Value="steam">
+                                        <Setter TargetName="Chip" Property="Background" Value="{DynamicResource InfoSoft}"/>
+                                        <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Info}"/>
+                                        <Setter TargetName="State" Property="Foreground" Value="{DynamicResource Info}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Level}" Value="partial">
+                                        <Setter TargetName="Chip" Property="Background" Value="{DynamicResource WarnSoft}"/>
+                                        <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Warn}"/>
+                                        <Setter TargetName="State" Property="Foreground" Value="{DynamicResource Warn}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Level}" Value="none">
+                                        <Setter TargetName="Chip" Property="Background" Value="Transparent"/>
+                                        <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Subtle}"/>
+                                        <Setter TargetName="State" Property="Foreground" Value="{DynamicResource Subtle}"/>
+                                        <Setter TargetName="Chip" Property="Opacity" Value="0.7"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Level}" Value="unknown">
+                                        <Setter TargetName="Chip" Property="Background" Value="Transparent"/>
+                                        <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Muted}"/>
+                                        <Setter TargetName="State" Property="Foreground" Value="{DynamicResource Muted}"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
 
                     <TextBlock Text="PREFLIGHT CHECK" Style="{StaticResource Section}"/>
                     <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12" Padding="12,8">
