@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.2-beta — unreleased
+## 0.2.2-beta — 2026-12-08
 
 - **SnowRunner triple screen draws the full picture, no longer stretched, and needs no
   NVIDIA Surround.** SnowRunner sizes its window and picture to one monitor
