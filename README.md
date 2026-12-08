@@ -26,6 +26,20 @@ três ecrãs. Quando sais, repõe tudo como estava.
   mudam de modo enquanto jogas.
 - **Head tracking.** Arranca o OpenTrack com o jogo e o perfil certo
   (TrackIR/freetrack, UDP ou mouse-look).
+- **Guia de configuração.** Em cada jogo e no menu ⋯: PS Eye, seleção da
+  câmara, FPS medidos, exposição, iluminação, calibração e curvas. Explica
+  como testar cada etapa, sem alterar os perfis nem instalar drivers.
+- **Pedais + joystick (opcional).** Nas páginas de voo/espaço, *Pedals + stick…*
+  combina um comando principal absoluto com correções finas, temporárias ou
+  relativas. Tem cartões por comando, deteção de eixos e pré-visualização.
+  Desligado por defeito, por jogo. A saída analógica requer **vJoy x64 já
+  instalado**; o Preflight não instala esse driver. A pré-visualização funciona
+  sem ele. A saída vJoy e o comportamento em voo continuam **experimentais,
+  por validar em cada jogo**. Liga apenas o eixo virtual ao leme no jogo e
+  limpa as duas atribuições físicas de leme, mantendo os restantes controlos.
+- **Sugerir um jogo.** Menu ⋯ › *Suggest a game…*: nome, motivo, funcionalidades
+  e link. Abre um rascunho no GitHub para rever e enviar; não publica nem anexa
+  diagnósticos automaticamente.
 - **Controlos plug and play.** Deteta volantes, pedais, shifters, HOTAS,
   FarmStick, button boxes e comandos assim que os ligas. Diz logo se o jogo os
   suporta, se o Preflight os torna compatíveis ou se o Steam Input é a melhor

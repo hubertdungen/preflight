@@ -1,0 +1,37 @@
+Preflight includes SDL2 2.32.10 (x64), unmodified.
+https://www.libsdl.org/
+https://github.com/libsdl-org/SDL/releases/tag/release-2.32.10
+
+Official binary package: SDL2-2.32.10-win32-x64.zip
+SHA-256 published by GitHub release asset and verified at build preparation:
+6cf9706eefd0a4a06dc764007934d428afaf029fabdd408a9e646048c91e18fb
+SDL2.dll SHA-256:
+b37740a72a7a9706216df9f0134894bb7a850b356fd149398c67d874cbcfacb4
+
+SDL2.dll and the accompanying README-SDL.txt are embedded in Preflight.exe.
+They are extracted together to Preflight's own versioned tools directory for
+controller reading only. No driver is installed and no file is put in a game.
+
+SDL is distributed under the zlib license:
+https://www.zlib.net/zlib_license.html
+
+Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+
+vJoy is not included. Optional analogue output uses the user's separately
+installed x64 vJoy SDK. Project: https://github.com/jshafer817/vJoy

@@ -33,11 +33,13 @@ namespace Preflight.Core
         public Task Run(GameDef g, ModeDef m, CancellationToken ct) => Task.Run(() =>
         {
             var prev = Native.SetThreadDpiAwarenessContext(Native.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            bool completed = false;
             try
             {
                 if (Settings.Current.StartsOpenTrack(g)) StartHeadTracking(g, ct);
                 if (m.Kind != ModeKind.Bridge && Settings.Current.StickKeysOn(g)) StickKeys.Start(g, Say);
                 if (m.Kind != ModeKind.Bridge && Settings.Current.WheelForceOn(g)) WheelForce.Start(g, Say);
+                if (m.Kind != ModeKind.Bridge) RudderMix.Start(g, Say);
                 if (g.BeforePlay != null && m.Kind != ModeKind.Bridge && !g.IsRunning())
                 {
                     try { g.BeforePlay(g, Say); }
@@ -55,8 +57,13 @@ namespace Preflight.Core
                     case ModeKind.ToolTriple: ToolTriple(g, m, ct); break;
                     case ModeKind.HubTriple: HubTriple(g, m, ct); break;
                 }
+                completed = true;
             }
-            finally { if (prev != IntPtr.Zero) Native.SetThreadDpiAwarenessContext(prev); }
+            finally
+            {
+                if (!completed || ct.IsCancellationRequested) RudderMix.Stop();
+                if (prev != IntPtr.Zero) Native.SetThreadDpiAwarenessContext(prev);
+            }
         }, CancellationToken.None);
 
         // ---------- head tracking ----------

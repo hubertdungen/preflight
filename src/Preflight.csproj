@@ -14,8 +14,8 @@
     <Prefer32Bit>false</Prefer32Bit>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <DebugType>embedded</DebugType>
-    <Version>0.2.3</Version>
-    <InformationalVersion>0.2.3-beta</InformationalVersion>
+    <Version>0.3.0</Version>
+    <InformationalVersion>0.3.0-beta</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Preflight</Product>
     <Company>DL Forge</Company>
@@ -40,6 +40,8 @@
     <!-- Built from native\PreflightSpan by its build.ps1 (needs Visual Studio C++); committed so Preflight builds without it. -->
     <EmbeddedResource Include="Resources\PreflightSpan.dll" LogicalName="PreflightSpan.dll" />
     <EmbeddedResource Include="Resources\PreflightForce.exe" LogicalName="PreflightForce.exe" />
+    <EmbeddedResource Include="Resources\SDL2.dll" LogicalName="SDL2.dll" />
+    <EmbeddedResource Include="Resources\README-SDL.txt" LogicalName="README-SDL.txt" />
   </ItemGroup>
 
 </Project>

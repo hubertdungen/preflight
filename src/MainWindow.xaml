@@ -246,6 +246,8 @@
                             <MenuItem x:Name="MenuMinimize" Tag="&#xE921;" Header="Minimize while playing" Click="Minimize_Click"/>
                             <Separator/>
                             <MenuItem Tag="&#xE710;" Header="Add your own game (games.json)" Click="UserGames_Click"/>
+                            <MenuItem Tag="&#xE8F2;" Header="Suggest a game…" Click="SuggestGame_Click"/>
+                            <MenuItem Tag="&#xE897;" Header="Setup guide · camera and controls" Click="SetupGuide_Click"/>
                             <MenuItem Tag="&#xE8B7;" Header="Open the Preflight folder" Click="OpenData_Click"/>
                             <MenuItem Tag="&#xE9F9;" Header="Open this session's log" Click="OpenLog_Click"/>
                             <MenuItem Tag="&#xEBE8;" Header="Report a problem…" Click="ReportProblem_Click"/>

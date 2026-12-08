@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.3.0-beta — 2026-12-08
+
+- **Setup guide** on every game page and in the ⋯ menu: camera selection,
+  PS Eye open driver, measured capture FPS, manual exposure and lighting,
+  calibration, gentle curves and the correct head-tracking output per game.
+  The guide does not change profiles or install drivers.
+- **Pedals + stick** is an optional analogue yaw mixer for flight/space titles.
+  Three themed steps, two device cards, moving-axis detection and a persistent
+  live monitor. Choose either device as the absolute main control; adjust
+  authority, dead zones, fine response and a bounded temporary or relative
+  correction. Relative correction can hold or return when released.
+- Preview needs no virtual driver. Output uses an **already installed x64
+  vJoy** device, checks ownership and axis availability, and never installs a
+  driver. It starts only when enabled per game and launched through Preflight.
+  The user binds the virtual yaw axis in the game and clears only physical yaw
+  bindings. Output centres on focus loss/disconnection and requires both
+  controls centred to resume. Normal shutdown centres/releases the device.
+  **Experimental: virtual output and each game's in-flight behaviour are not
+  yet validated on real vJoy hardware.**
+- The new mixer's SDL2 reader reports usable axes on an X-56 that the older
+  Windows reader listed with zero axes. The official SDL2 x64 runtime and its
+  notice are bundled; no extra installation is needed for input preview.
+- **Suggest a game…** in ⋯ collects the game, reason, features and a link,
+  then opens a GitHub issue draft for review. It does not submit anything or
+  attach diagnostics. A matching GitHub issue form is included in the source.
+- Research distinguishes multiple bindings from deliberate weighted/relative
+  mixing. DCS and MSFS are not described as unable to accept multiple devices.
+  SB2 3.1+ native HOTAS remains the first option; its bridge was reviewed as a
+  reference for input monitoring, calibration and opt-in operation.
+
 ## 0.2.3-beta — 2026-12-08
 
 - **Preflight updates itself.** When a new version is out, the update bar's

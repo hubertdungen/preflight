@@ -490,6 +490,65 @@ namespace Preflight.Core
                 $"HidHide {(HidHide.Installed ? "installed, hiding " + (HidHide.Active?.ToString() ?? "unknown") : "not installed")}; controllers: " +
                 string.Join(", ", HidHide.Controllers().Select(c => c + (c.Flight ? " [flight]" : ""))));
 
+            Check("rudder mixer: additive, relative, saturation, focus and disconnect", () =>
+            {
+                var p = new RudderProfile { MainDevice = "pedals", FineDevice = "stick", MainDeadzone = 0, FineDeadzone = 0, FineCurve = 1, FineLimit = .2 };
+                var e = new RudderEngine(p);
+                Assert(e.Step(.5, .5, .01, true, true) == 0, "must centre before arming");
+                e.Step(0, 0, .01, true, true);
+                Assert(Math.Abs(e.Step(.5, .5, .01, true, true) - .6) < 1e-8, "weighted sum");
+                Assert(Math.Abs(e.Step(.5, -.5, .01, true, true) - .4) < 1e-8, "opposed fine adjustment");
+                Assert(e.Step(1, 1, .01, true, true) == 1, "clamped output");
+                Assert(e.Step(.8, 1, .01, false, true) == 0 && !e.Armed, "focus loss must reset");
+                Assert(e.Step(.8, 1, .01, true, true) == 0, "no jump on focus regain");
+                e.Step(0, 0, .01, true, true);
+                Assert(e.Step(.5, .5, .01, true, false) == 0 && !e.Armed, "disconnect");
+                p.Mode = "RelativeHold"; p.FineRate = 1; e = new RudderEngine(p); e.Step(0, 0, .01, true, true);
+                for (int i = 0; i < 10; i++) e.Step(0, 1, .05, true, true);
+                Assert(Math.Abs(e.Correction - .2) < 1e-8, "bounded integration");
+                Assert(Math.Abs(e.Step(0, 0, .05, true, true) - .2) < 1e-8, "holds correction");
+                e.Reset(); e.Step(0, 0, .01, true, true); e.Step(1, 1, .05, true, true);
+                Assert(e.Correction == 0, "anti-windup at full main travel");
+                p.Mode = "RelativeReturn"; p.ReturnRate = 1; e = new RudderEngine(p); e.Step(0, 0, .01, true, true);
+                e.Step(0, 1, .05, true, true); Assert(e.Correction > 0, "relative movement");
+                Assert(Math.Abs(e.Step(0, 0, .05, true, true)) < 1e-8, "returns when released");
+                Assert(e.Step(double.NaN, 0, .01, true, true) == 0, "bad input must centre");
+                p.FineRate = double.PositiveInfinity; Assert(p.Validate() != null, "invalid JSON values rejected");
+                Assert(!new RudderProfile().Enabled, "off by default");
+                p = new RudderProfile { MainDevice = "stick", FineDevice = "pedals", MainInvert = true, MainDeadzone = 0, FineDeadzone = 0, FineCurve = 1, FineLimit = .1 };
+                e = new RudderEngine(p); e.Step(0, 0, .01, true, true);
+                Assert(Math.Abs(e.Step(.4, -.5, .01, true, true) + .45) < 1e-8, "swapped roles and inversion");
+                Assert(Math.Abs(e.Step(.4, 0, .01, true, true) + .4) < 1e-8, "temporary correction clears on release");
+                var fake = new FlightInput.Device { Name = "Same", Key = "identical", AxisCount = 1 };
+                Assert(RudderMix.Resolve(new[] { fake, fake }, RudderMix.Key(fake)) == null, "duplicate devices must not be silently selected");
+                Assert(fake.HasAxis(0) && !fake.HasAxis(3), "unavailable input axes rejected");
+                return "weighted analogue output, independent roles, bounded relative correction, neutral on loss";
+            });
+            Check("rudder profiles and suggestion drafts survive serialisation", () =>
+            {
+                var old = Json.Read<Settings>("{\"Theme\":\"dark\"}");
+                Assert(old.RudderMix != null && old.RudderMix.Count == 0, "old settings must leave feature off");
+                var p = new RudderProfile { MainDevice = "pedals", FineDevice = "stick", Mode = "RelativeHold", FineLimit = .12 };
+                var copy = p.Copy(); Assert(copy.Mode == p.Mode && copy.FineLimit == p.FineLimit && !copy.Enabled, "profile round trip");
+                var url = GameSuggestions.Url("A & B #1", "Precision flight", "HOTAS + yaw", "https://example.com/");
+                Assert(url.StartsWith("https://github.com/hubertdungen/preflight/issues/new?"), "correct repository");
+                Assert(url.Contains("%26") && url.Contains("%23") && !url.Contains("\n"), "query escaping");
+                var longUrl = GameSuggestions.Url(new string('遊', 100), new string('戲', 500), new string('航', 700), new string('機', 300));
+                Assert(longUrl.Length <= 1950 && new Uri(longUrl).Host == "github.com", "long Unicode suggestion stays inside browser URL budget");
+                Assert(SetupGuides.For(GameCatalog.Find("war-thunder")).Any(s => s.Text.Contains("640")), "PS Eye guide present");
+                Assert(SetupGuides.RudderNote("dcs").Contains("not a one-controller"), "native support must not be misrepresented");
+                return "old settings kept; no issue is submitted by constructing a draft";
+            });
+            Check("SDL2 flight input: devices, real axes and stable identities (read-only)", () =>
+            {
+                var devices = FlightInput.Find();
+                try
+                {
+                    foreach (var d in devices) Assert(d.AxisCount > 0 && !string.IsNullOrEmpty(d.Key), "unusable controller included");
+                    return string.Join("; ", devices.Select(d => d.Name + ": " + d.AxisCount + " axes, current " + string.Join(",", (d.Read()?.Axes ?? new double[0]).Select(v => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)))));
+                }
+                finally { foreach (var d in devices) d.Dispose(); }
+            });
             sb.AppendLine(failed == 0 ? "ALL PASSED" : $"{failed} FAILED");
             File.WriteAllText(reportPath, sb.ToString(), Encoding.UTF8);
             return failed == 0 ? 0 : 1;

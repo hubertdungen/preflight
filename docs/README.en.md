@@ -26,6 +26,19 @@ When you quit, everything goes back the way it was.
   mode while you play.
 - **Head tracking.** Starts OpenTrack with the game and the right profile
   (TrackIR/freetrack, UDP or mouse-look).
+- **Setup guide.** Each game and the ⋯ menu explain PS Eye camera selection,
+  measured FPS, exposure, lighting, calibration and curves, without changing
+  profiles or installing drivers.
+- **Pedals + stick (optional).** Flight/space pages offer a main absolute
+  axis plus a fine temporary or relative correction. Three themed steps,
+  moving-axis detection and live preview. Off by default per game. Analogue
+  output needs an **already installed x64 vJoy** device; Preflight installs no
+  driver. Preview works without it. **Virtual output and in-flight behaviour
+  remain experimental and need testing in each game.** Bind only virtual yaw
+  and clear the two physical yaw assignments, keeping other controls native.
+- **Suggest a game.** The ⋯ menu collects a title, reason, features and link,
+  then opens a GitHub issue draft to review and submit yourself. Nothing is
+  posted and no diagnostics are attached automatically.
 - **Plug-and-play controls.** Detects wheels, pedals, shifters, HOTAS,
   FarmStick, button boxes and gamepads as soon as you plug them in. It tells you
   straight away whether the game supports them, whether Preflight makes them

@@ -47,6 +47,7 @@ namespace Preflight.Core
         }
 
         public Dictionary<string, bool> StickKeys { get; set; } = new Dictionary<string, bool>();      // per game; missing = off
+        public Dictionary<string, RudderProfile> RudderMix { get; set; } = new Dictionary<string, RudderProfile>();
         public bool StickKeysOn(GameDef g) => g != null && Core.StickKeys.HasProfile(g) && StickKeys != null && StickKeys.TryGetValue(g.Id, out var on) && on;
         public void SetStickKeys(string id, bool on)
         {

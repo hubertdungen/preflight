@@ -1,0 +1,34 @@
+name: Suggest a game
+description: Propose a game and explain which Preflight features would help.
+title: "Game suggestion: "
+body:
+  - type: input
+    id: game
+    attributes:
+      label: Game name
+      placeholder: Full title and edition
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why should Preflight support it?
+      description: Explain what setup problem you want to solve.
+    validations:
+      required: true
+  - type: checkboxes
+    id: features
+    attributes:
+      label: Requested features
+      options:
+        - label: Triple screen / ultrawide
+        - label: Head tracking / OpenTrack
+        - label: HOTAS / HOSAS / rudder pedals
+        - label: Optional rudder mixer (main axis + fine correction)
+        - label: Wheels / pedals / force feedback
+        - label: Other (describe below)
+  - type: textarea
+    id: details
+    attributes:
+      label: Details and official or store link
+      description: Include the platform, desired behaviour and relevant official documentation. Do not include private logs or account details.

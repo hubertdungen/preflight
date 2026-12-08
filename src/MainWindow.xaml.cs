@@ -88,7 +88,15 @@ namespace Preflight
                        ?? _games.FirstOrDefault();
             Library.SelectedItem = last;
             _poll.Start();
-            if (DemoGame != null) { await DemoAsync(); return; }
+            if (DemoGame != null)
+            {
+                await DemoAsync();
+                var previewGame = GameCatalog.Find(DemoGame);
+                if (DemoPanel == "--demo-rudder" && RudderMix.Offered(previewGame)) RudderSetupWindow.Show(this, previewGame);
+                if (DemoPanel == "--demo-guide") SetupGuideWindow.Show(this, previewGame);
+                if (DemoPanel == "--demo-suggest") SuggestGameWindow.Show(this);
+                return;
+            }
             if (UpdatedFrom != null)
                 SetBanner(new BannerVM { Key = "updated", Glyph = "", Text = $"Preflight updated to {AppInfo.Version}" + (SelfUpdate.SameVersion(UpdatedFrom, AppInfo.Version) ? "" : $" (from {UpdatedFrom})") + ". See what's new in the release notes.",
                                          Color = Palette.Good, Soft = Palette.Res("GoodSoft"), ActionLabel = "What's new",
@@ -350,6 +358,11 @@ namespace Preflight
                     vm.Checks.Add(CheckVM.Note("Head tracking available").More(how + " Switch it on above."));
             }
 
+            if (RudderMix.Offered(g))
+                vm.Checks.Add(CheckVM.Note(RudderMix.Profile(g.Id).Enabled ? "Optional rudder mix configured" : "Optional rudder mix is off")
+                    .More("Combine pedals and stick into one analogue yaw axis. Preview is available without vJoy; output needs an existing vJoy installation. In-game verification is still required.")
+                    .With("Configure…", () => ConfigureRudder(vm)));
+
             if (StickKeys.HasProfile(g))
             {
                 var skip = StickKeys.Defaults(g.Id).Skip;
@@ -512,6 +525,9 @@ namespace Preflight
                 vm.Actions.Add(new ActionVM("", "Save multi-window layout",
                     IssueFixes.HasSavedLayout(g) ? "Saved: Preflight puts it back before every start. Saving again replaces it." : "Keeps your side-window layout and puts it back before every start.",
                     () => RunIssueFix(vm, "msfs-save-windows")));
+            vm.Actions.Add(new ActionVM("\uE897", "Setup guide", "Step-by-step camera, PS Eye and game controls setup.", () => SetupGuideWindow.Show(this, g)));
+            if (RudderMix.Offered(g))
+                vm.Actions.Add(new ActionVM("\uE709", "Pedals + stick…", "Optional analogue rudder mixer, live preview and fine control.", () => ConfigureRudder(vm)));
             if (g.HeadTracking)
             {
                 if (f.OtInstalled)
@@ -768,6 +784,14 @@ namespace Preflight
             if (_facts != null && _facts.Games.TryGetValue(vm.Def.Id, out var gf)) BuildGame(vm, gf, _facts);
             // Switched on while the game already runs: start now instead of at the next launch.
             if (on && vm.Def.IsRunning()) StickKeys.Start(vm.Def, s => Log.Info(s));
+        }
+
+        private void ConfigureRudder(GameVM vm)
+        {
+            // A running feeder owns its virtual device. Stop explicitly before reconfiguring.
+            RudderSetupWindow.Show(this, vm.Def);
+            if (!RudderMix.Profile(vm.Def.Id).Enabled) RudderMix.Stop();
+            if (_facts != null && _facts.Games.TryGetValue(vm.Def.Id, out var gf)) BuildGame(vm, gf, _facts);
         }
 
         private void OnWheelForceToggled(GameVM vm, bool on)
@@ -1440,6 +1464,7 @@ namespace Preflight
         // ================= demo (screenshots only) =================
 
         public static string DemoGame;
+        public static string DemoPanel;
         public static bool DemoLaunch, DemoTop;
         public static string UpdatedFrom;      // set when started by the copy that just updated itself
 
@@ -1678,6 +1703,7 @@ namespace Preflight
 
         protected override void OnClosed(EventArgs e)
         {
+            RudderMix.Stop();
             App.ThemeChanged -= OnThemeChanged;
             _poll.Stop();
             base.OnClosed(e);
@@ -1746,6 +1772,8 @@ namespace Preflight
             if (r == DialogResultKind.Yes) Shell.Open(Report.IssuesUrl);
             else if (r == DialogResultKind.Third) Shell.Reveal(zip);
         }
+        private void SuggestGame_Click(object sender, RoutedEventArgs e) => SuggestGameWindow.Show(this);
+        private void SetupGuide_Click(object sender, RoutedEventArgs e) => SetupGuideWindow.Show(this, (Library.SelectedItem as GameVM)?.Def);
         private void GitHub_Click(object sender, RoutedEventArgs e) => Shell.Open("https://github.com/" + AppInfo.Repo);
         private void ThemeLight_Click(object sender, RoutedEventArgs e) => SetTheme("light");
         private void ThemeDark_Click(object sender, RoutedEventArgs e) => SetTheme("dark");
