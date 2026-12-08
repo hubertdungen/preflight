@@ -19,6 +19,7 @@ namespace Preflight.Core
         public bool MinimizeWhilePlaying { get; set; } = true;
         public Dictionary<string, bool> HeadTracking { get; set; } = new Dictionary<string, bool>();   // per game; missing = default
         public string Theme { get; set; } = "light";   // light | dark | system
+        public bool InstalledOnly { get; set; }        // library filter: All or Installed
 
         private static Settings _current;
         public static Settings Current => _current ?? (_current = Json.ReadFile<Settings>(Paths.Settings) ?? new Settings());

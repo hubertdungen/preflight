@@ -32,7 +32,10 @@ namespace Preflight
                 return;
             }
 
-            _single = new Mutex(true, @"Local\DLForge.Preflight", out bool first);
+            // Demo runs change nothing, so they may open next to a running Preflight.
+            bool demo = args.Contains("--demo") || args.Contains("--demo-launch") || args.Contains("--demo-tour");
+            bool first = true;
+            if (!demo) _single = new Mutex(true, @"Local\DLForge.Preflight", out first);
             if (!first)
             {
                 // Already open: bring that window to the front instead of starting a second copy.
@@ -63,6 +66,8 @@ namespace Preflight
                 int i = args.IndexOf(flag);
                 if (i >= 0 && e.Args.Length > i + 1) { Preflight.MainWindow.DemoGame = args[i + 1]; Preflight.MainWindow.DemoLaunch = flag == "--demo-launch"; }
             }
+            // --demo-tour walks through the library, a game page, its known issues and the launch screen (for the video).
+            if (args.Contains("--demo-tour")) Preflight.MainWindow.DemoGame = "tour";
 
             base.OnStartup(e);
             ApplyTheme(Settings.Current.Theme);

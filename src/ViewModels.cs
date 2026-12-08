@@ -49,7 +49,14 @@ namespace Preflight
     {
         public string Glyph { get; set; }
         public string Text { get; set; }
-        public string Detail { get; set; }
+        private string _detail;
+        /// <summary>In demo recordings the Steam account number in userdata paths is hidden.</summary>
+        public string Detail
+        {
+            get => _detail;
+            set => _detail = MainWindow.DemoGame == null || value == null ? value
+                           : System.Text.RegularExpressions.Regex.Replace(value, @"(?i)(userdata\\)\d+", "$1…");
+        }
         public bool HasDetail => !string.IsNullOrEmpty(Detail);
         public Brush Color { get; set; }
         public Brush Soft { get; set; }

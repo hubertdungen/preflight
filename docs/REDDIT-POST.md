@@ -54,6 +54,7 @@ Built with Claude Code as a development assistant. Feedback, logs (the ⋯ menu
 opens today's log) and new known issues are welcome.
 
 <!--
+Attach preflight-tour.mp4 from the latest release as the post video.
 Suggested subreddits: r/ultrawidemasterrace (triple screens), r/hotas,
 r/simracing (wheels), r/trucksim (ETS2/ATS), r/snowrunner, r/hoggit (DCS),
 r/flightsim (MSFS). Check each subreddit's self-promotion rules first.

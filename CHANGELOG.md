@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1-beta — 2026-12-08
+
+- The DL Forge mark under the library: an outline that draws itself in, fills on
+  hover and opens dlforge.dungenlabs.com.
+- The library remembers All or Installed.
+- Play and Triple screen tiles are the same height.
+- `--demo-tour` plays a 40-second walk through the app for videos; demo runs
+  hide the Steam account number in paths and change nothing.
+
 ## 0.2.0-beta — 2026-12-08
 
 First public release.

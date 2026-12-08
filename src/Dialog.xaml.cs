@@ -32,6 +32,14 @@ namespace Preflight
                                              string remember, IEnumerable<string> list, string third, IEnumerable<KeyValuePair<string, string>> links)
         {
             var d = new Dialog();
+            if (MainWindow.DemoGame != null)
+            {
+                // Demo recordings capture each window with PrintWindow, which can't see a transparent (layered) window.
+                d.AllowsTransparency = false;
+                d.Card.Margin = new Thickness(0);
+                d.Card.Effect = null;
+                d.SetResourceReference(BackgroundProperty, "Surface");
+            }
             if (owner != null && owner.IsVisible && owner.WindowState != WindowState.Minimized) d.Owner = owner;
             else d.WindowStartupLocation = WindowStartupLocation.CenterScreen;
 

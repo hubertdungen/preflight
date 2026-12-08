@@ -15,7 +15,9 @@ Ele põe os monitores laterais no modo certo, escreve a resolução larga no
 ficheiro de configuração do jogo, arranca o OpenTrack e espalha a janela pelos
 três ecrãs. Quando sais, repõe tudo como estava.
 
-<p align="center"><img src="docs/screenshots/known-issues.png" alt="Página do SnowRunner com a verificação do PC e os problemas conhecidos" width="860"></p>
+<p align="center"><img src="docs/media/preflight-tour.webp" alt="Preflight em 40 segundos: biblioteca, verificação do PC, problemas conhecidos e ecrã de lançamento" width="860"></p>
+
+<p align="center"><sub>Vídeo em MP4: <a href="https://github.com/hubertdungen/preflight/releases/latest">página do release</a></sub></p>
 
 ## O que faz
 
@@ -41,6 +43,8 @@ três ecrãs. Quando sais, repõe tudo como estava.
   botão para parar e repor tudo.
 - **Backups.** Antes de mudar um ficheiro de um jogo, guarda uma cópia em
   `%LOCALAPPDATA%\Preflight\backups`.
+
+<p align="center"><img src="docs/screenshots/known-issues.png" alt="Página do SnowRunner com a verificação do PC e os problemas conhecidos" width="860"></p>
 
 <p align="center"><img src="docs/screenshots/launch.png" alt="Ecrã de lançamento do SnowRunner com os passos" width="860"></p>
 

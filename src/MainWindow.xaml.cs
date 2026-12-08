@@ -81,6 +81,8 @@ namespace Preflight
             BuildLibrary();
             LibraryCount.Text = "Looking for your games…";
             await RefreshAsync();
+            // The saved library filter; with nothing installed, Installed would show an empty library.
+            if (Settings.Current.InstalledOnly && DemoGame == null && _games.Any(g => g.Installed)) FilterInstalled.IsChecked = true;
             var last = _games.FirstOrDefault(g => g.Def.Id == Settings.Current.LastGame && g.Installed)
                        ?? _games.Where(g => g.Installed).OrderBy(g => g.Order).FirstOrDefault()
                        ?? _games.FirstOrDefault();
@@ -1337,6 +1339,7 @@ namespace Preflight
         /// <summary>Opens a game's page for a screenshot, or plays its launch screen with sample steps. Nothing is started or changed.</summary>
         private async Task DemoAsync()
         {
+            if (DemoGame == "tour") { await TourAsync(); return; }
             var vm = _games.FirstOrDefault(g => g.Def.Id == DemoGame);
             if (vm == null) return;
             Library.SelectedItem = vm;
@@ -1363,6 +1366,79 @@ namespace Preflight
             foreach (var s in steps) { await Task.Delay(1400); LaunchSay(s); }
             await Task.Delay(2600);
             await LaunchPlayingAsync(vm, stillRunning: true);
+        }
+
+        /// <summary>
+        /// A ~30 s walk through the app for the README/Reddit video: library, game pages, the PC check,
+        /// known issues with one opened, then the launch screen. Nothing is started or changed; the last game is put back.
+        /// </summary>
+        private async Task TourAsync()
+        {
+            var lastGame = Settings.Current.LastGame;
+            GameVM G(string id) => _games.FirstOrDefault(g => g.Def.Id == id);
+            async Task Pick(string id, int ms)
+            {
+                var vm = G(id);
+                if (vm != null) { Library.SelectedItem = vm; Library.ScrollIntoView(vm); }
+                await Task.Delay(ms);
+            }
+            async Task Scroll(double to, int ms)
+            {
+                double from = DetailScroll.VerticalOffset;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                while (sw.ElapsedMilliseconds < ms)
+                {
+                    double t = sw.ElapsedMilliseconds / (double)ms, e = t < 0.5 ? 4 * t * t * t : 1 - Math.Pow(-2 * t + 2, 3) / 2;
+                    DetailScroll.ScrollToVerticalOffset(from + (to - from) * e);
+                    await Task.Delay(15);
+                }
+                DetailScroll.ScrollToVerticalOffset(to);
+            }
+
+            try
+            {
+                Library.SelectedItem = G("war-thunder");
+                await Task.Delay(2000);                              // the DL Forge mark draws itself in
+                foreach (var id in new[] { "x4", "star-citizen", "spacebourne-2", "elite-dangerous" }) await Pick(id, 1050);
+                await Pick("snowrunner", 1500);
+                var sr = G("snowrunner");
+                if (sr == null) return;
+
+                await Scroll(330, 900);                              // the PC check
+                await Task.Delay(1500);
+                UpdateLayout();
+                var p = IssuesHeader.TranslatePoint(new Point(0, 0), (UIElement)DetailScroll.Content);
+                await Scroll(Math.Max(0, p.Y - 12), 900);           // known issues
+                await Task.Delay(1500);
+
+                var ctx = IssueContextFor(sr.Def, _facts);
+                var issue = KnownIssues.For(sr.Def, ctx).FirstOrDefault(i => i.Title.IndexOf("mouse", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (issue != null)
+                {
+                    var close = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.6) };
+                    close.Tick += (s, e) => { close.Stop(); foreach (Window w in Application.Current.Windows) if (w is Dialog) w.Close(); };
+                    close.Start();
+                    ShowIssue(sr, issue, ctx);                       // modal; the timer closes it, so no fix runs
+                }
+                await Task.Delay(500);
+                await Scroll(0, 700);
+                await Task.Delay(500);
+
+                ShowLaunch(sr, minimizeWhenPlaying: false);
+                foreach (var s in new[] { "Starting OpenTrack…", "OpenTrack profile ready: tracking starts with the game",
+                                          "Putting the side monitors at the right height…", "Writing the wide window to video.cfg…", "Starting SnowRunner…" })
+                { await Task.Delay(1000); LaunchSay(s); }
+                await Task.Delay(1800);
+                await LaunchPlayingAsync(sr, stillRunning: true);
+                await Task.Delay(800);
+                Forge.Flourish();
+                await Task.Delay(2600);
+            }
+            finally
+            {
+                Settings.Current.LastGame = lastGame;
+                Settings.Current.Save();
+            }
         }
 
         // ================= controllers plugged in or out =================
@@ -1588,7 +1664,13 @@ namespace Preflight
             await RefreshAsync();
         }
 
-        private void Filter_Changed(object sender, RoutedEventArgs e) => _view?.Refresh();
+        private void Filter_Changed(object sender, RoutedEventArgs e)
+        {
+            _view?.Refresh();
+            if (!IsLoaded || _view == null) return;   // the XAML default fires before the saved choice is applied
+            bool only = FilterInstalled.IsChecked == true;
+            if (Settings.Current.InstalledOnly != only) { Settings.Current.InstalledOnly = only; Settings.Current.Save(); }
+        }
 
         private void Library_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {

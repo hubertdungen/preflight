@@ -15,7 +15,9 @@ the side monitors in the right mode, writes the wide resolution to the game's
 config file, starts OpenTrack and spreads the window over the three screens.
 When you quit, everything goes back the way it was.
 
-<p align="center"><img src="screenshots/known-issues.png" alt="SnowRunner page with the PC check and known issues" width="860"></p>
+<p align="center"><img src="media/preflight-tour.webp" alt="Preflight in 40 seconds: library, PC check, known issues and launch screen" width="860"></p>
+
+<p align="center"><sub>MP4 video: <a href="https://github.com/hubertdungen/preflight/releases/latest">release page</a></sub></p>
 
 ## What it does
 
@@ -39,6 +41,8 @@ When you quit, everything goes back the way it was.
   stop and put everything back.
 - **Backups.** Before changing a game file, keeps a copy in
   `%LOCALAPPDATA%\Preflight\backups`.
+
+<p align="center"><img src="screenshots/known-issues.png" alt="SnowRunner page with the PC check and known issues" width="860"></p>
 
 <p align="center"><img src="screenshots/launch.png" alt="SnowRunner launch screen with its steps" width="860"></p>
 

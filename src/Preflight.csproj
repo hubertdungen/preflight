@@ -14,8 +14,9 @@
     <Prefer32Bit>false</Prefer32Bit>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <DebugType>embedded</DebugType>
-    <Version>0.2.0</Version>
-    <InformationalVersion>0.2.0-beta</InformationalVersion>
+    <Version>0.2.1</Version>
+    <InformationalVersion>0.2.1-beta</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Preflight</Product>
     <Company>DL Forge</Company>
     <Description>Preflight: one launcher for triple-screen and HOTAS game setups.</Description>
