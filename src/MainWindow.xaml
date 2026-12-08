@@ -136,7 +136,14 @@
         </DataTemplate>
 
         <DataTemplate x:Key="Check">
-            <Grid Margin="4,6">
+            <!-- Rows marked Clickable (show more/fewer, issue details) react anywhere, icon and text included. -->
+            <Grid Margin="4,6" Background="Transparent">
+                <Grid.InputBindings><MouseBinding MouseAction="LeftClick" Command="{Binding RowAction}"/></Grid.InputBindings>
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Style.Triggers><DataTrigger Binding="{Binding HasRowAction}" Value="True"><Setter Property="Cursor" Value="Hand"/></DataTrigger></Style.Triggers>
+                    </Style>
+                </Grid.Style>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <Border Width="28" Height="28" CornerRadius="14" Background="{Binding Soft}" VerticalAlignment="Top">
                     <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Icons}" Foreground="{Binding Color}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -238,7 +245,8 @@
                             <Separator/>
                             <MenuItem Tag="&#xE710;" Header="Add your own game (games.json)" Click="UserGames_Click"/>
                             <MenuItem Tag="&#xE8B7;" Header="Open the Preflight folder" Click="OpenData_Click"/>
-                            <MenuItem Tag="&#xE9F9;" Header="Open today's log" Click="OpenLog_Click"/>
+                            <MenuItem Tag="&#xE9F9;" Header="Open this session's log" Click="OpenLog_Click"/>
+                            <MenuItem Tag="&#xEBE8;" Header="Report a problem…" Click="ReportProblem_Click"/>
                             <MenuItem Tag="&#xE774;" Header="Preflight on GitHub" Click="GitHub_Click"/>
                         </ContextMenu>
                     </Button.ContextMenu>

@@ -1,12 +1,27 @@
 # Changelog
 
-## 0.2.2-beta — 2026-12-08
+## 0.2.2-beta — unreleased
 
-- SnowRunner triple screen: the picture was stretched 3× because only the window
-  size was wide. Preflight now also writes the render size (`OutputSizeX/Y` in
-  `video.cfg`), so the game draws a real 7680×1440 picture. Both are put back
-  when you quit.
+- SnowRunner triple screen: Preflight now writes Windowed mode, the window size
+  and the render size (`WindowMode`, `WindowSizeX/Y`, `OutputSizeX/Y` in
+  `video.cfg`) and puts them back when you quit. **Still stretched:** tests show
+  SnowRunner limits its window and render to one monitor's size whatever the file
+  says, so the 7680×1440 window shows a 2560-wide picture. A fix that makes the
+  game see one wide monitor is being worked on; the mode says so meanwhile.
 - Restoring `video.cfg` after several added keys no longer leaves a stray comma.
+- One log per Preflight session (`logs\preflight-<date>-<time>.log`). Logs older
+  than 14 days are deleted when Preflight starts, and the folder never grows past
+  40 files or 20 MB.
+- **Report a problem…** in the menu saves a zip to the Desktop with the recent
+  logs, Preflight's settings and a list of monitors, games and tools, with the
+  Windows user name, PC name and Steam account number taken out, and opens a new
+  GitHub issue to attach it to.
+- SB2 HOTAS: when the bridge is already open, Preflight brings it to the front
+  instead of opening a second one. An older copy is updated to the latest release
+  before it opens (your controller setup is kept: it lives in
+  `%LOCALAPPDATA%\SB2HOTAS`).
+- Known issues: the "N more" and "Show only what matters" rows, and each issue,
+  react to a click anywhere on the row, not only on the button.
 
 ## 0.2.1-beta — 2026-12-08
 

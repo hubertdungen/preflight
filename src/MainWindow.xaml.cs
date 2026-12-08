@@ -804,10 +804,10 @@ namespace Preflight
                 vm.Issues.Add(new CheckVM { Glyph = "", Text = $"{hidden} more", Color = Palette.Muted, Soft = Palette.Res("Surface2"),
                                             Detail = noneForYou ? "None of these affect what's connected right now; they're here for when you plug in a wheel or stick."
                                                                 : "For controllers you don't have connected, or already fixed by updates." }
-                              .With("Show all", () => { _allIssues.Add(g.Id); BuildIssues(vm, _facts); }));
+                              .With("Show all", () => { _allIssues.Add(g.Id); BuildIssues(vm, _facts); }).Clickable());
             else if (all && issues.Any(i => !KnownIssues.Relevant(i, ctx)))
                 vm.Issues.Add(new CheckVM { Glyph = "", Text = "Show only what matters for your setup", Color = Palette.Muted, Soft = Palette.Res("Surface2") }
-                              .With("Show fewer", () => { _allIssues.Remove(g.Id); BuildIssues(vm, _facts); }));
+                              .With("Show fewer", () => { _allIssues.Remove(g.Id); BuildIssues(vm, _facts); }).Clickable());
 
             int fixes = issues.Count(i => i.Fix == IssueFix.Fixes), helps = issues.Count(i => i.Fix == IssueFix.Partial);
             vm.IssuesNote = $"{issues.Count} known" + (fixes > 0 ? $"  ·  Preflight fixes {fixes}" : "") + (helps > 0 ? $"  ·  helps with {helps}" : "");
@@ -830,7 +830,10 @@ namespace Preflight
                        + (!string.IsNullOrEmpty(what) ? $"Affects your {what}. " : hits ? "Affects your setup. " : "")
                        + (i.State ?? "");
             var row = new CheckVM { Glyph = glyph, Text = i.Title, Detail = detail.Trim(), Color = Palette.Res(key), Soft = Palette.Res(key + "Soft") };
-            return row.With(i.FixKey != null && i.Fix == IssueFix.Fixes ? i.FixLabel : "Details", () => ShowIssue(vm, i, ctx));
+            // The row opens the details; a fix runs only from its own button (or from inside the details).
+            row.With(i.FixKey != null && i.Fix == IssueFix.Fixes ? i.FixLabel : "Details", () => ShowIssue(vm, i, ctx));
+            if (i.FixKey == null || i.Fix != IssueFix.Fixes) row.Clickable();
+            return row;
         }
 
         private void ShowIssue(GameVM vm, KnownIssue i, IssueContext ctx)
@@ -1624,6 +1627,20 @@ namespace Preflight
         private async void Updates_Click(object sender, RoutedEventArgs e) => await CheckUpdatesAsync(true);
         private void OpenData_Click(object sender, RoutedEventArgs e) => Shell.Open(Paths.Root);
         private void OpenLog_Click(object sender, RoutedEventArgs e) => Shell.Open(Log.File);
+
+        private void ReportProblem_Click(object sender, RoutedEventArgs e)
+        {
+            string zip;
+            try { zip = Report.Build(); }
+            catch (Exception ex) { Info("Could not make the report", ex.Message, DialogKind.Error); return; }
+            var r = Dialog.Ask(this, "Problem report saved",
+                $"It's on your Desktop as {Path.GetFileName(zip)}: Preflight's logs from your last few sessions, its settings and a list of your monitors, games and tools. " +
+                "Your Windows user name, PC name and Steam account number are taken out.\n\n" +
+                "Open a new issue on GitHub, say what happened, and drag the zip into the text box.",
+                yes: "Open GitHub", no: "Close", third: "Show the file", kind: DialogKind.Success);
+            if (r == DialogResultKind.Yes) Shell.Open(Report.IssuesUrl);
+            else if (r == DialogResultKind.Third) Shell.Reveal(zip);
+        }
         private void GitHub_Click(object sender, RoutedEventArgs e) => Shell.Open("https://github.com/" + AppInfo.Repo);
         private void ThemeLight_Click(object sender, RoutedEventArgs e) => SetTheme("light");
         private void ThemeDark_Click(object sender, RoutedEventArgs e) => SetTheme("dark");

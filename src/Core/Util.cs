@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Web.Script.Serialization;
 
@@ -110,17 +111,27 @@ namespace Preflight.Core
         }
     }
 
+    /// <summary>
+    /// One log file per Preflight run (logs\preflight-yyyyMMdd-HHmmss.log). Old runs are deleted when Preflight starts,
+    /// so the folder stays small; "Report a problem" zips the recent ones for sending.
+    /// </summary>
     public static class Log
     {
+        public const int KeepDays = 14;                  // runs older than this are deleted at start
+        public const int KeepRuns = 40;                  // and never more than this many files
+        private const long MaxFolderBytes = 20L << 20;   // nor more than 20 MB together
+        private const long MaxRunBytes = 4L << 20;       // one run stops logging at 4 MB (something is looping)
+
         private static readonly object Gate = new object();
         private static string _file;
+        private static bool _full;
         public static event Action<string, string> Line;   // level, text
 
         public static string File
         {
             get
             {
-                if (_file == null) _file = Path.Combine(Paths.Logs, $"preflight-{DateTime.Now:yyyyMMdd}.log");
+                if (_file == null) _file = Path.Combine(Paths.Logs, $"preflight-{DateTime.Now:yyyyMMdd-HHmmss}.log");
                 return _file;
             }
         }
@@ -134,9 +145,48 @@ namespace Preflight.Core
             var line = $"[{DateTime.Now:HH:mm:ss}] [{level}] {text}";
             lock (Gate)
             {
-                try { System.IO.File.AppendAllText(File, $"[{DateTime.Now:yyyy-MM-dd}] " + line + Environment.NewLine, Encoding.UTF8); } catch { }
+                try
+                {
+                    if (!_full)
+                    {
+                        var f = new FileInfo(File);
+                        if (f.Exists && f.Length > MaxRunBytes)
+                        {
+                            _full = true;
+                            line = $"[{DateTime.Now:HH:mm:ss}] [WARN] This log reached {MaxRunBytes >> 20} MB; the rest of this run is not written.";
+                        }
+                        System.IO.File.AppendAllText(File, $"[{DateTime.Now:yyyy-MM-dd}] " + line + Environment.NewLine, Encoding.UTF8);
+                    }
+                }
+                catch { }
             }
             try { Line?.Invoke(level, line); } catch { }
+        }
+
+        /// <summary>Logs from earlier runs, newest first (this run's file included).</summary>
+        public static List<FileInfo> Runs()
+        {
+            try { return new DirectoryInfo(Paths.Logs).GetFiles("preflight-*.log").OrderByDescending(f => f.LastWriteTimeUtc).ToList(); }
+            catch { return new List<FileInfo>(); }
+        }
+
+        /// <summary>Deletes runs older than <see cref="KeepDays"/> days, then the oldest until the folder is small enough.</summary>
+        public static int Tidy()
+        {
+            int deleted = 0;
+            long total = 0; int kept = 0;
+            foreach (var f in Runs())
+            {
+                bool mine = string.Equals(f.FullName, File, StringComparison.OrdinalIgnoreCase);
+                bool old = DateTime.UtcNow - f.LastWriteTimeUtc > TimeSpan.FromDays(KeepDays);
+                if (!mine && (old || kept >= KeepRuns || total + f.Length > MaxFolderBytes))
+                {
+                    try { f.Delete(); deleted++; } catch { }
+                    continue;
+                }
+                kept++; total += f.Length;
+            }
+            return deleted;
         }
     }
 

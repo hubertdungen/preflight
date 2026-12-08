@@ -91,11 +91,58 @@ namespace Preflight.Core
             Check("SnowRunner video.cfg round trip (temp copy, keys first/last/missing)", () =>
             {
                 RoundTrip(new SnowRunnerVideoCfg(), "{\"Video\":{\"AutoDetected\":true,\"WindowSizeX\":3840,\"WindowMode\":2,\"WindowSizeY\":2160},\"cfg_version\":1} ",
-                    new[] { "\"WindowSizeX\":7680", "\"WindowSizeY\":1440", "\"OutputSizeX\":7680", "\"OutputSizeY\":1440", "\"WindowMode\":2" });
+                    new[] { "\"WindowSizeX\":7680", "\"WindowSizeY\":1440", "\"OutputSizeX\":7680", "\"OutputSizeY\":1440", "\"WindowMode\":0" });
                 RoundTrip(new SnowRunnerVideoCfg(), "{\"Video\":{\"OutputSizeX\":4096,\"WindowSizeX\":3840,\"OutputSizeY\":2160,\"WindowSizeY\":2160},\"cfg_version\":1} ",
                     new[] { "\"OutputSizeX\":7680", "\"OutputSizeY\":1440", "\"WindowSizeX\":7680" });
                 return RoundTrip(new SnowRunnerVideoCfg(), "{\"Video\":{\"AutoDetected\":true},\"cfg_version\":1} ",
-                    new[] { "\"WindowSizeX\":7680", "\"WindowSizeY\":1440", "\"OutputSizeX\":7680", "\"OutputSizeY\":1440", "\"AutoDetected\":true" });
+                    new[] { "\"WindowSizeX\":7680", "\"WindowSizeY\":1440", "\"OutputSizeX\":7680", "\"OutputSizeY\":1440", "\"WindowMode\":0", "\"AutoDetected\":true" });
+            });
+
+            Check("problem report hides user, PC and Steam account", () =>
+            {
+                var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                var raw = $@"{profile}\Documents x C:\Program Files (x86)\Steam\userdata\123456789\1465360\remote\video.cfg {Environment.UserName} {Environment.MachineName}";
+                var clean = Report.Clean(raw);
+                if (clean.IndexOf(profile, StringComparison.OrdinalIgnoreCase) >= 0 || clean.Contains("123456789")) throw new Exception(clean);
+                if (Environment.UserName.Length >= 3 && clean.IndexOf(Environment.UserName, StringComparison.OrdinalIgnoreCase) >= 0) throw new Exception(clean);
+                if (Environment.MachineName.Length >= 3 && clean.IndexOf(Environment.MachineName, StringComparison.OrdinalIgnoreCase) >= 0) throw new Exception(clean);
+                return clean.Replace(@"C:\Program Files (x86)\Steam\", "");
+            });
+
+            Check("problem report zip (temp folder)", () =>
+            {
+                var dir = Path.Combine(Path.GetTempPath(), "preflight-report-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir);
+                try
+                {
+                    Log.Info("Self-test: building a problem report.");
+                    var zip = Report.Build(dir);
+                    using (var a = System.IO.Compression.ZipFile.OpenRead(zip))
+                    {
+                        var names = a.Entries.Select(x => x.FullName).ToList();
+                        if (!names.Contains("system.txt") || !names.Any(n => n.StartsWith("logs/"))) throw new Exception(string.Join(", ", names));
+                        foreach (var e in a.Entries)
+                            using (var r = new StreamReader(e.Open()))
+                            {
+                                var t = r.ReadToEnd();
+                                if (Environment.UserName.Length >= 3 && t.IndexOf(Environment.UserName, StringComparison.OrdinalIgnoreCase) >= 0) throw new Exception($"user name left in {e.FullName}");
+                            }
+                        return $"{names.Count} files, {new FileInfo(zip).Length / 1024} KB";
+                    }
+                }
+                finally { try { Directory.Delete(dir, true); } catch { } }
+            });
+
+            Check("old logs are tidied (temp copies)", () =>
+            {
+                Log.Info("Self-test: checking log housekeeping.");
+                var old = Path.Combine(Paths.Logs, "preflight-20000101-000000.log");
+                File.WriteAllText(old, "test");
+                File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-(Log.KeepDays + 1)));
+                Log.Tidy();
+                if (File.Exists(old)) throw new Exception("a log older than " + Log.KeepDays + " days was kept");
+                if (!File.Exists(Log.File)) throw new Exception("this run's log was deleted");
+                return $"kept {Log.Runs().Count} run(s)";
             });
 
             Check("Arma3.cfg round trip (temp copy)", () => RoundTrip(new Arma3Cfg(),

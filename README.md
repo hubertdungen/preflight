@@ -112,7 +112,14 @@ procura versões novas do Preflight e das ferramentas.
 ## Dados
 
 Tudo fica em `%LOCALAPPDATA%\Preflight`: definições, logs, backups, ferramentas
-e capas. O menu ⋯ abre essa pasta e o log de hoje.
+e capas. O menu ⋯ abre essa pasta e o log desta sessão. Há um log por sessão,
+apagado ao fim de 14 dias (no máximo 40 ficheiros e 20 MB).
+
+**Algo correu mal?** Menu ⋯ › **Report a problem…** guarda um zip no Ambiente
+de trabalho com os logs recentes, as definições e a lista de monitores, jogos e
+ferramentas, sem o teu nome de utilizador do Windows, o nome do PC nem o número
+da conta Steam. Abre uma [issue](https://github.com/hubertdungen/preflight/issues/new),
+conta o que aconteceu e arrasta o zip para lá.
 
 ## Compilar
 

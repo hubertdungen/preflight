@@ -110,7 +110,14 @@ Preflight and of the tools.
 ## Data
 
 Everything lives in `%LOCALAPPDATA%\Preflight`: settings, logs, backups, tools
-and cover art. The ⋯ menu opens that folder and today's log.
+and cover art. The ⋯ menu opens that folder and this session's log. There is
+one log per session, deleted after 14 days (40 files and 20 MB at most).
+
+**Something went wrong?** ⋯ menu › **Report a problem…** saves a zip to your
+Desktop with the recent logs, the settings and a list of monitors, games and
+tools, without your Windows user name, PC name or Steam account number. Open an
+[issue](https://github.com/hubertdungen/preflight/issues/new), say what happened
+and drag the zip in.
 
 ## Build
 

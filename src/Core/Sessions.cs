@@ -91,9 +91,57 @@ namespace Preflight.Core
         {
             var exe = Tools.EntryPath(m.Tool);
             if (exe == null) { Tools.Install(m.Tool, Say, ct).GetAwaiter().GetResult(); exe = Tools.EntryPath(m.Tool); }
-            if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)).Length > 0) { Say($"{m.Tool.Name} is already open."); return; }
+
+            // Already open (from here, a shortcut or its own updater): bring that window forward, never a second copy.
+            var open = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)).FirstOrDefault(p => p.MainWindowHandle != IntPtr.Zero)
+                       ?? Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)).FirstOrDefault();
+            if (open != null)
+            {
+                if (open.MainWindowHandle != IntPtr.Zero)
+                {
+                    if (Native.IsIconic(open.MainWindowHandle)) Native.ShowWindow(open.MainWindowHandle, Native.SW_RESTORE);
+                    Native.SetForegroundWindow(open.MainWindowHandle);
+                }
+                Say($"{m.Tool.Name} is already open: brought it to the front.");
+                return;
+            }
+
+            exe = UpdateIfOld(m.Tool, ct) ?? exe;
             Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
             Say($"{m.Tool.Name} opened. Use its Play button, or start the game here.");
+        }
+
+        /// <summary>
+        /// Installs the newest release when the copy here is older (the bridge keeps its settings in %LOCALAPPDATA%,
+        /// so nothing of yours is lost). Offline or GitHub slow: carries on with the copy you have.
+        /// </summary>
+        private string UpdateIfOld(ToolDef t, CancellationToken ct)
+        {
+            var have = Tools.InstalledVersion(t);
+            if (have == null) return null;
+            ReleaseInfo rel;
+            try
+            {
+                using (var quick = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    quick.CancelAfter(TimeSpan.FromSeconds(8));
+                    rel = Tools.Latest(t, quick.Token).GetAwaiter().GetResult();
+                }
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { Log.Info($"{t.Name}: update check skipped ({ex.Message})."); return null; }
+            if (!Tools.IsNewer(rel.Tag, have)) return null;
+
+            Say($"{t.Name} {have.TrimStart('v')} is out of date: updating to {rel.Tag.TrimStart('v')}…");
+            try
+            {
+                var root = Tools.Install(t, Say, ct).GetAwaiter().GetResult();
+                // A folder you picked by hand would still win over the new copy: point it at the new one.
+                if (Settings.Current.ToolPath(t.Id) != null) { Settings.Current.ToolPaths[t.Id] = root; Settings.Current.Save(); }
+                Tools.Forget();
+                Say($"Your {t.Name} settings are kept (they live in %LOCALAPPDATA%, not next to the program). If it shows a green Update next to \"In-game mod\", click it before you play.");
+                return Tools.EntryPath(t);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { Log.Warn($"{t.Name}: update failed, opening the copy you have ({ex.Message})."); return null; }
         }
 
         // ---------- triple screen through a companion tool ----------

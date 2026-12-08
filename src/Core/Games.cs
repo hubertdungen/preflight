@@ -243,7 +243,7 @@ namespace Preflight.Core
                     PlayNormal = g => Steam.Run(1465360),
                     Wide = new SnowRunnerVideoCfg(),
                     Modes = { Play(), Triple(ModeKind.HubTriple, null, true,
-                        "Writes the wide window size to video.cfg and spreads the borderless window. Set Display mode to Windowed in SnowRunner once.", experimental: true) },
+                        "Still stretched for now: SnowRunner keeps its picture at one monitor's size, and Preflight spreads that over the three. A fix is being worked on. Everything is put back when you quit.", experimental: true) },
                 },
                 new GameDef
                 {

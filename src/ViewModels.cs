@@ -63,6 +63,9 @@ namespace Preflight
         public string ActionLabel { get; set; }
         public ICommand Action { get; set; }
         public bool HasAction => Action != null;
+        public bool RowClicks { get; set; }                          // clicking anywhere on the row runs Action (lists, details)
+        public ICommand RowAction => RowClicks ? Action : null;
+        public bool HasRowAction => RowAction != null;
 
         private static CheckVM Make(string glyph, string t, string key) =>
             new CheckVM { Glyph = glyph, Text = t, Color = Palette.Res(key), Soft = Palette.Res(key + "Soft") };
@@ -71,6 +74,7 @@ namespace Preflight
         public static CheckVM Bad(string t) => Make("", t, "Bad");
         public static CheckVM Note(string t) => Make("", t, "Info");
         public CheckVM With(string label, Action a) { ActionLabel = label; Action = new Command(a); return this; }
+        public CheckVM Clickable() { RowClicks = true; return this; }
         public CheckVM More(string detail) { Detail = detail; return this; }
     }
 

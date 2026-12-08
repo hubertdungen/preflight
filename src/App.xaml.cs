@@ -72,6 +72,13 @@ namespace Preflight
             base.OnStartup(e);
             ApplyTheme(Settings.Current.Theme);
             Log.Info($"Preflight {AppInfo.Version} started from {AppInfo.ExePath}.");
+            try
+            {
+                Log.Info($"Windows {Environment.OSVersion.Version}; monitors: {string.Join("; ", Displays.Snapshot())}.");
+                int gone = Log.Tidy();
+                if (gone > 0) Log.Info($"Deleted {gone} old log file(s) (logs are kept {Log.KeepDays} days).");
+            }
+            catch (Exception ex) { Log.Warn("Log housekeeping: " + ex.Message); }
             new MainWindow().Show();
         }
 

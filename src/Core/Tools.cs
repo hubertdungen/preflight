@@ -103,6 +103,17 @@ namespace Preflight.Core
 
         public static string EntryPath(ToolDef t) { var r = InstalledRoot(t); return r == null ? null : Path.Combine(r, t.Entry); }
 
+        /// <summary>The installed version: Preflight's own record, else the program's file version (copies extracted by hand).</summary>
+        public static string InstalledVersion(ToolDef t)
+        {
+            var tag = InstalledTag(t);
+            if (tag != null && tag != "local copy") return tag;
+            var exe = EntryPath(t);
+            if (exe == null || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return null;
+            try { var v = FileVersionInfo.GetVersionInfo(exe).FileVersion; return string.IsNullOrWhiteSpace(v) ? null : v; }
+            catch { return null; }
+        }
+
         /// <summary>Copies people already extracted by hand: in the game folder, next to it, or one level below either.</summary>
         private static string FindBesideGame(ToolDef t)
         {

@@ -99,10 +99,12 @@ namespace Preflight.Core
             candidates.Add(Path.Combine(mine, "video.cfg"));
             return candidates.FirstOrDefault(File.Exists);
         }
-        // WindowSize is the window; OutputSize is the resolution the game renders at. With only the window wide,
-        // SnowRunner renders at the desktop size and Windows stretches it 3x across the screens.
+        // WindowSize is the window; OutputSize is the resolution the game renders at. WindowMode 0 is Windowed
+        // (the game writes 0 when you pick it). In Borderless, its default, SnowRunner renders at the monitor's
+        // own size whatever the file says, and the wide window shows that picture stretched 3x.
         protected override IEnumerable<(string, string)> WideValues(Rect t) => new[]
         {
+            ("WindowMode", "0"),
             ("WindowSizeX", t.Width.ToString()), ("WindowSizeY", t.Height.ToString()),
             ("OutputSizeX", t.Width.ToString()), ("OutputSizeY", t.Height.ToString()),
         };
