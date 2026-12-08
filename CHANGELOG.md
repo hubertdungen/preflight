@@ -2,6 +2,12 @@
 
 ## 0.2.3-beta — unreleased
 
+- **Preflight updates itself.** When a new version is out, the update bar's
+  **Update** button downloads the new Preflight.exe, checks its SHA-256 and
+  that it is the version the release names, swaps it in and restarts. A bar
+  after the restart says it worked and links to the release notes. Not offered
+  while a game runs or a session still has monitors or settings to put back.
+  Releases without a published checksum still open the download page instead.
 - Controller icons: library cards show a plane when the game uses joysticks,
   throttles and rudder pedals, and a car when it uses wheels, pedals, shifters
   and handbrakes. Each game page has a row of chips, one per kind of controller

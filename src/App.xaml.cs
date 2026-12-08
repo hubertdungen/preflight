@@ -32,6 +32,15 @@ namespace Preflight
                 return;
             }
 
+            // Started by the copy that just updated itself: wait for it to close before taking over.
+            int au = args.IndexOf("--after-update");
+            if (au >= 0)
+            {
+                int.TryParse(e.Args.Length > au + 1 ? e.Args[au + 1] : "", out var oldPid);
+                SelfUpdate.AfterUpdate(oldPid, AppInfo.ExePath);
+                Preflight.MainWindow.UpdatedFrom = e.Args.Length > au + 2 ? e.Args[au + 2] : "an older version";
+            }
+
             // Demo runs change nothing, so they may open next to a running Preflight.
             bool demo = args.Contains("--demo") || args.Contains("--demo-launch") || args.Contains("--demo-tour") || args.Contains("--demo-page");
             bool first = true;
@@ -72,7 +81,8 @@ namespace Preflight
 
             base.OnStartup(e);
             ApplyTheme(Settings.Current.Theme);
-            Log.Info($"Preflight {AppInfo.Version} started from {AppInfo.ExePath}.");
+            Log.Info($"Preflight {AppInfo.Version} started from {AppInfo.ExePath}." + (Preflight.MainWindow.UpdatedFrom != null ? $" Updated from {Preflight.MainWindow.UpdatedFrom}." : ""));
+            if (au < 0) SelfUpdate.Tidy(AppInfo.ExePath);   // a .old copy left by an update
             try
             {
                 Log.Info($"Windows {Environment.OSVersion.Version}; graphics: {Gpu.Describe()}; monitors: {string.Join("; ", Displays.Snapshot())}.");

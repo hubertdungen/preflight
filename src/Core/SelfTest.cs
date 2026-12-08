@@ -263,6 +263,33 @@ namespace Preflight.Core
                 finally { try { Directory.Delete(root, true); } catch { } }
             });
 
+            Check("Self-update: version match, swap with rollback, tidy (temp folder)", () =>
+            {
+                Assert(SelfUpdate.SameVersion("0.2.3-beta", "v0.2.3-beta") && SelfUpdate.SameVersion("0.2.3-beta+abc", "0.2.3-beta"), "same version");
+                Assert(!SelfUpdate.SameVersion("0.2.2-beta", "v0.2.3-beta") && !SelfUpdate.SameVersion(null, "v1"), "different version");
+                Assert(System.Text.RegularExpressions.Regex.IsMatch("Preflight.exe", SelfUpdate.AssetPattern) && !System.Text.RegularExpressions.Regex.IsMatch("Preflight.exe.sha256", SelfUpdate.AssetPattern), "asset name");
+                var dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"preflight-upd-{Guid.NewGuid():N}")).FullName;
+                try
+                {
+                    var exe = Path.Combine(dir, "Preflight.exe");
+                    File.WriteAllText(exe, "old");
+                    File.WriteAllText(SelfUpdate.NewPath(exe), "new");
+                    SelfUpdate.Swap(exe, SelfUpdate.NewPath(exe));
+                    Assert(File.ReadAllText(exe) == "new" && File.ReadAllText(SelfUpdate.OldPath(exe)) == "old" && !File.Exists(SelfUpdate.NewPath(exe)), "swap");
+                    // a failed swap puts the running exe back
+                    try { SelfUpdate.Swap(exe, Path.Combine(dir, "missing.exe")); Assert(false, "swap with a missing file should fail"); }
+                    catch (FileNotFoundException) { }
+                    Assert(File.ReadAllText(exe) == "new", "rollback keeps the exe");
+                    File.WriteAllText(SelfUpdate.OldPath(exe), "old");
+                    SelfUpdate.Tidy(exe);
+                    Assert(!File.Exists(SelfUpdate.OldPath(exe)) && File.Exists(exe), "tidy removes only the .old copy");
+                    var mine = System.Diagnostics.FileVersionInfo.GetVersionInfo(AppInfo.ExePath);
+                    Assert(mine.ProductName == "Preflight" && SelfUpdate.SameVersion(mine.ProductVersion, "v" + AppInfo.Version), $"this build says {mine.ProductName} {mine.ProductVersion}");
+                    return $"ok; this build reads as {mine.ProductName} {mine.ProductVersion}; blocker now: {SelfUpdate.Blocker() ?? "none"}";
+                }
+                finally { try { Directory.Delete(dir, true); } catch { } }
+            });
+
             Check("ETS2/ATS config.cfg round trip (temp copy)", () => RoundTrip(new TruckConfigCfg(),
                 "# prism3d variable config data\r\n\r\nuset r_fullscreen \"1\"\r\nuset r_mode_width \"2560\"\r\nuset r_mode_height \"1440\"\r\nuset g_trackir \"0\"\r\n",
                 new[] { "uset r_mode_width \"7680\"", "uset r_mode_height \"1440\"", "uset r_fullscreen \"0\"", "uset r_windowed_borderless \"1\"", "uset g_trackir \"0\"" }));

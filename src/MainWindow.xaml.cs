@@ -89,6 +89,10 @@ namespace Preflight
             Library.SelectedItem = last;
             _poll.Start();
             if (DemoGame != null) { await DemoAsync(); return; }
+            if (UpdatedFrom != null)
+                SetBanner(new BannerVM { Key = "updated", Glyph = "", Text = $"Preflight updated to {AppInfo.Version}" + (SelfUpdate.SameVersion(UpdatedFrom, AppInfo.Version) ? "" : $" (from {UpdatedFrom})") + ". See what's new in the release notes.",
+                                         Color = Palette.Good, Soft = Palette.Res("GoodSoft"), ActionLabel = "What's new",
+                                         Action = new Command(() => Shell.Open($"https://github.com/{AppInfo.Repo}/releases/tag/v{AppInfo.Version}")) });
             await AutoUpdateCheckAsync();
         }
 
@@ -1192,6 +1196,36 @@ namespace Preflight
             await CheckUpdatesAsync(false);
         }
 
+        /// <summary>Downloads the release's Preflight.exe, checks it, swaps it in and restarts into it.</summary>
+        private async Task UpdatePreflightAsync(ReleaseInfo rel)
+        {
+            var blocker = SelfUpdate.Blocker();
+            if (blocker != null) { Info("Not now", blocker); return; }
+            var exe = AppInfo.ExePath;
+            var from = AppInfo.Version;
+            string installed = null;
+            bool ok = await RunBusy("Updating Preflight", "", async (say, ct) =>
+            {
+                try { installed = await SelfUpdate.Install(rel, exe, say, ct).ConfigureAwait(false); }
+                catch (UnauthorizedAccessException)
+                {
+                    throw new InvalidOperationException($"Preflight can't write to its own folder ({Path.GetDirectoryName(exe)}). Download {rel.Tag} from the release page instead.");
+                }
+                say($"Preflight {installed} is ready. Restarting…");
+            }, autoHide: true);
+            if (!ok || installed == null) return;
+            try
+            {
+                Process.Start(new ProcessStartInfo(exe, $"--after-update {Process.GetCurrentProcess().Id} \"{from}\"") { UseShellExecute = false });
+                Application.Current.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Restart after update: " + ex.Message);
+                Info("Updated", $"Preflight {installed} is installed. Close Preflight and open it again to use it.");
+            }
+        }
+
         private async Task CheckUpdatesAsync(bool interactive)
         {
             var found = new List<ToolDef>();
@@ -1215,10 +1249,13 @@ namespace Preflight
                 if (Tools.IsNewer(rel.Tag, AppInfo.Version))
                 {
                     appNote = $"Preflight {rel.Tag} is available (you have {AppInfo.Version}).";
+                    bool oneClick = System.Text.RegularExpressions.Regex.IsMatch(rel.AssetName ?? "", SelfUpdate.AssetPattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                                    && (rel.Sha256 != null || rel.Sha256Url != null);
                     SetBanner(new BannerVM
                     {
                         Key = "update-app", Glyph = "\uE895", Text = appNote, Color = Palette.Info, Soft = Palette.Res("InfoSoft"),
-                        ActionLabel = "Download", Action = new Command(() => Shell.Open(rel.PageUrl)),
+                        ActionLabel = oneClick ? "Update" : "Download",
+                        Action = new Command(() => { if (oneClick) _ = UpdatePreflightAsync(rel); else Shell.Open(rel.PageUrl); }),
                     });
                 }
             }
@@ -1404,6 +1441,7 @@ namespace Preflight
 
         public static string DemoGame;
         public static bool DemoLaunch, DemoTop;
+        public static string UpdatedFrom;      // set when started by the copy that just updated itself
 
         /// <summary>Opens a game's page for a screenshot, or plays its launch screen with sample steps. Nothing is started or changed.</summary>
         private async Task DemoAsync()
