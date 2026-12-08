@@ -93,7 +93,7 @@ Hard rules, as before: never work around anti-cheat, and nothing that injects in
 ### 3.2 Route a: `dinput8.dll` proxy ("PreflightGain")
 
 **Will it load?**
-- Yes for the four candidates, which import `DINPUT8.dll` by name (local check above).
+- Yes for SnowRunner and Assetto Corsa, which import `DINPUT8.dll` by name (local check above). RoadCraft and ETS2/ATS weren't installed here, so check them first.
 - It's a common trick: Ultimate ASI Loader uses `dinput8.dll` as a proxy name ([ASI Loader][asi]).
 - **Blind spot:** a game that creates DirectInput through COM (`CoCreateInstance(CLSID_DirectInput8)`) gets `System32\dinput8.dll` by its full path, so a local proxy never sees it. SDL does exactly this ([SDL][sdl-di]). SnowRunner and AC ship no SDL (local check). RoadCraft and ETS2/ATS still need the same check, and so does every new game.
 - **SnowRunner's Logitech type** goes through DirectInput too.
@@ -111,7 +111,7 @@ Hard rules, as before: never work around anti-cheat, and nothing that injects in
 - An alternative is to patch the method tables, as PreflightSpan does for DXGI, instead of writing full wrapper classes. Either works (*inference*).
 
 **What it scales (Microsoft's field ranges):**
-1. **Free headroom first:** if the game sets `dwGain` or `DIPROP_FFGAIN` below 10000, raise it and scale the rest down to match.
+1. **Free headroom first:** if the game sets `dwGain` or `DIPROP_FFGAIN` below 10000, raise that gain first. Scale the forces only for the boost that is left.
 2. **Then the forces:**
    - `DICONSTANTFORCE.lMagnitude` (±10000) ([ref][di-const])
    - `DIPERIODIC` magnitude and offset; the offset plus the magnitude must stay ≤ 10000 ([ref][di-envelope])
@@ -185,7 +185,7 @@ Hard rules, as before: never work around anti-cheat, and nothing that injects in
    - Assetto Corsa: the gain slider is said to reach 200%, **UNVERIFIED** ([FFBClip][ac-ffbclip]). `controls.ini [STEER] FF_GAIN` holds it ([Steam][ac-ini]). CSP's "range compression" lifts small forces ([forum][ac-csp-ffb], *snippet*).
    - SnowRunner's sliders stop at 1.0. Values above 1.0 in the settings file are **UNVERIFIED**.
    - RoadCraft: nothing found.
-   - Preflight already edits `controls.sii` and `controls.ini` (Save wheel setup), so showing "your gain is 100%, the game allows 200%" is cheap.
+   - Preflight already finds and backs up these control files (Save wheel setup), so reading the gain and showing "your gain is 100%, the game allows 200%" is cheap.
    - **Size: S.**
 2. **A virtual wheel in between (vJoy + HidHide).**
    - The game drives a virtual DirectInput wheel. A tool reads its force packets and replays them, scaled, on the real wheel, which HidHide hides from the game.
@@ -195,7 +195,7 @@ Hard rules, as before: never work around anti-cheat, and nothing that injects in
      - the vJoy kernel driver (the Brunner fork is signed for force feedback but barely maintained, [vJoy][vjoy])
      - rebinding the game to the virtual wheel
      - forwarding steering and pedals through the helper, which adds input delay (no figures found, **UNVERIFIED**)
-   - Preflight already uses HidHide, which halves the install burden.
+   - Preflight already works with HidHide, so only vJoy would be new.
    - **Not planned.** Keep it as the fallback for a game the proxy can't reach. **Size: L.**
 3. **A second process changing gain while the game holds the wheel: not possible.**
    - Effects need exclusive access ([cooperative levels][di-excl]).
@@ -230,7 +230,7 @@ Hard rules, as before: never work around anti-cheat, and nothing that injects in
 - the 60% total cap stays
 - a slew limit on constant force (no instant full-torque steps)
 - a watchdog: if no line arrives for 500 ms, constant and periodic forces fade to 0, while spring and damper stay
-- nothing changes on exit.
+- it still lets go when the game closes or Preflight closes its stdin, as today.
 
 **The game still reads the wheel.** Exclusive access only blocks other exclusive users, and "nonexclusive access to the device is always permitted" ([SetCooperativeLevel][di-coop]).
 
@@ -253,7 +253,7 @@ Hard rules, as before: never work around anti-cheat, and nothing that injects in
 **Is it allowed?**
 - Gaijin staff, 2024-05-13: "using localhost data to display overlays is considered fine and not a bannable offense". Enemy-marker uses were not approved ([forum][wt-ok]).
 - A 2026-11-08 question about using port 8111 for force feedback got no staff reply ([forum][wt-ffbq]). **UNVERIFIED for force feedback.**
-- The mod only reads the player's own vehicle, which is the use staff described as fine.
+- The mod only reads the player's own vehicle, close to the overlay use staff accepted (*inference*).
 - It's HTTP on localhost: no injection and no memory reading, so it fits the BattlEye rule.
 
 **Forces:**
@@ -338,7 +338,7 @@ Hard rules, as before: never work around anti-cheat, and nothing that injects in
 
 ### 5.5 Games that drive the wheel themselves
 
-AC, ETS2/ATS, SnowRunner and RoadCraft send their own force. They hold the wheel exclusively, so the helper can't add forces on top.
+AC, ETS2/ATS, SnowRunner and RoadCraft send their own force. To play effects they must hold the wheel exclusively ([cooperative levels][di-excl]), so the helper can't add forces on top.
 
 - **Telemetry exists:**
   - AC: shared memory with `wheelSlip`, `suspensionTravel`, `accG` and `finalFF` ([ref][ac-shm], [CSP sim_info][ac-siminfo])
