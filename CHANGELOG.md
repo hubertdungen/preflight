@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.3-beta — unreleased
+## 0.2.3-beta — 2026-12-08
 
 - **Preflight updates itself.** When a new version is out, the update bar's
   **Update** button downloads the new Preflight.exe, checks its SHA-256 and
