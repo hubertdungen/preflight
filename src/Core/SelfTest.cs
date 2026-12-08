@@ -211,6 +211,36 @@ namespace Preflight.Core
                     new[] { "[CAMERA]\r\nMODE=TRIPLE\r\n", "[MIRROR]\r\nWIDTH=512\r\n", "WIDTH=7680\r\n" }, new[] { "MODE=DEFAULT" });
             });
 
+            Check("Assetto Corsa: the guard puts the wide size back over the launcher's, and stops when disposed (temp copy)", () =>
+            {
+                var tmp = Path.Combine(Path.GetTempPath(), $"preflight-guard-{Guid.NewGuid():N}.ini");
+                const string launcher = "[VIDEO]\r\nFULLSCREEN=1\r\nWIDTH=2560\r\nHEIGHT=1440\r\nAASAMPLES=1\r\n\r\n[CAMERA]\r\nMODE=TRIPLE\r\n";
+                try
+                {
+                    var a = new AssettoCorsaVideoIni();
+                    var target = new Rect(-2560, 0, 7680, 1440);
+                    File.WriteAllText(tmp, launcher, new UTF8Encoding(false));
+                    a.ApplyWide(tmp, target);
+                    Assert(a.IsWide(tmp, target), "wide after apply");
+                    int fixes;
+                    using (var guard = new ConfigGuard(a, tmp, target, null))
+                    {
+                        System.Threading.Thread.Sleep(200);
+                        File.WriteAllText(tmp, launcher, new UTF8Encoding(false));        // the launcher saves its own size
+                        var until = DateTime.Now.AddSeconds(3);
+                        while (!a.IsWide(tmp, target) && DateTime.Now < until) System.Threading.Thread.Sleep(20);
+                        Assert(a.IsWide(tmp, target), "guard did not put the wide size back: " + File.ReadAllText(tmp));
+                        Assert(File.ReadAllText(tmp).Contains("AASAMPLES=1"), "the launcher's other settings stay");
+                        fixes = guard.Fixes;
+                    }
+                    File.WriteAllText(tmp, launcher, new UTF8Encoding(false));
+                    System.Threading.Thread.Sleep(1500);
+                    Assert(!a.IsWide(tmp, target), "guard still writing after it was disposed");
+                    return $"put back {fixes} time(s); quiet after dispose";
+                }
+                finally { File.Delete(tmp); }
+            });
+
             Check("ETS2/ATS config.cfg round trip (temp copy)", () => RoundTrip(new TruckConfigCfg(),
                 "# prism3d variable config data\r\n\r\nuset r_fullscreen \"1\"\r\nuset r_mode_width \"2560\"\r\nuset r_mode_height \"1440\"\r\nuset g_trackir \"0\"\r\n",
                 new[] { "uset r_mode_width \"7680\"", "uset r_mode_height \"1440\"", "uset r_fullscreen \"0\"", "uset r_windowed_borderless \"1\"", "uset g_trackir \"0\"" }));

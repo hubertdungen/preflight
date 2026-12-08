@@ -211,6 +211,7 @@ namespace Preflight.Core
 
             var state = new SessionState { GameId = g.Id, ModeId = m.Id, Started = DateTime.Now.ToString("s") };
             state.Save();
+            ConfigGuard guard = null;
             try
             {
                 var plan = PrepareDisplays(m, state);
@@ -223,6 +224,7 @@ namespace Preflight.Core
                     g.Wide.ApplyWide(file, plan.Target);
                     Say($"{g.Wide.Describe}: {plan.Target.Width}x{plan.Target.Height} windowed.");
                     if (g.Wide.Note != null) Say(g.Wide.Note);
+                    if (g.Wide.LauncherRewrites) guard = new ConfigGuard(g.Wide, file, plan.Target, Say);
                 }
 
                 Say($"Starting {g.Name}…");
@@ -236,6 +238,10 @@ namespace Preflight.Core
                     Process proc; IntPtr hwnd;
                     try { (proc, hwnd) = WindowSpan.WaitForWindow(wait, ct, Say); }
                     catch (SessionCancelledException) when (run > 0) { break; }   // launcher closed after a drive: done
+                    var first = WindowSpan.GetRect(hwnd);
+                    if (guard != null && first != null && first.Width < plan.Target.Width * 0.6)
+                        Say($"{g.Name} opened at {first.Width}x{first.Height}, the launcher's own size: it read its settings before Preflight could put " +
+                            $"{plan.Target.Width}x{plan.Target.Height} back. If the picture looks stretched, go back to the launcher and press Drive again.");
                     Say($"Found {proc.ProcessName}. Spreading its window to {plan.Target}…");
                     hwnd = WindowSpan.Stabilize(proc, hwnd, plan.Target, 45, 25, ct, Say);
                     Say($"{g.Name} spans {plan.Target.Width}x{plan.Target.Height}. Have a good one — everything goes back when you quit.");
@@ -248,7 +254,11 @@ namespace Preflight.Core
                     Say("Back in the launcher: the next drive is spread over the three monitors too. Close the launcher to put everything back.");
                 }
             }
-            finally { Cleanup(state, null, Say); }
+            finally
+            {
+                guard?.Dispose();                // before the restore, or the guard would undo it
+                Cleanup(state, null, Say);
+            }
         }
 
         /// <summary>

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace Preflight.Core
 {
@@ -49,6 +50,20 @@ namespace Preflight.Core
 
         public void Restore(string file, Dictionary<string, string> old) => Set(file, old);
 
+        /// <summary>The game's launcher writes its own values over ours while it stays open (Assetto Corsa): guard the file.</summary>
+        public virtual bool LauncherRewrites => false;
+
+        /// <summary>True when the file holds every wide value.</summary>
+        public bool IsWide(string file, Rect target)
+        {
+            var want = ValuesFor(file, target).ToList();
+            var now = Read(file, want.Select(v => v.key));
+            return want.All(v => now[v.key] == v.value);
+        }
+
+        /// <summary>Writes the wide values again (no <see cref="Prepare"/>), after something else wrote over them.</summary>
+        public void Reapply(string file, Rect target) => Set(file, ValuesFor(file, target).ToDictionary(v => v.key, v => v.value));
+
         private void Set(string file, Dictionary<string, string> values)
         {
             var text = Files.ReadText(file, out var enc);
@@ -60,6 +75,71 @@ namespace Preflight.Core
                 else text = Insert(text, kv.Key, kv.Value);
             }
             Files.WriteAtomic(file, Tidy(text), enc);
+        }
+    }
+
+    /// <summary>
+    /// Puts the wide values back whenever something else (the game's launcher) writes over them, until disposed.
+    /// Dispose it before restoring the old values, or it would undo the restore.
+    /// </summary>
+    public sealed class ConfigGuard : IDisposable
+    {
+        private readonly ConfigAdapter _a;
+        private readonly string _file;
+        private readonly Rect _target;
+        private readonly Action<string> _say;
+        private readonly FileSystemWatcher _w;
+        private readonly Timer _poll;
+        private readonly object _gate = new object();
+        private bool _done, _said;
+        public int Fixes { get; private set; }
+
+        public ConfigGuard(ConfigAdapter a, string file, Rect target, Action<string> say)
+        {
+            _a = a; _file = file; _target = target; _say = say ?? (s => { });
+            _w = new FileSystemWatcher(Path.GetDirectoryName(file), Path.GetFileName(file))
+            {
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName | NotifyFilters.CreationTime,
+            };
+            _w.Changed += (s, e) => Check(20);
+            _w.Created += (s, e) => Check(20);
+            _w.Renamed += (s, e) => Check(20);
+            _w.EnableRaisingEvents = true;
+            _poll = new Timer(_ => Check(0), null, 1000, 1000);   // in case an event is missed
+        }
+
+        private void Check(int settleMs)
+        {
+            if (settleMs > 0) Thread.Sleep(settleMs);                 // let the writer finish
+            lock (_gate)
+            {
+                for (int i = 0; i < 10 && !_done; i++)
+                {
+                    try
+                    {
+                        if (!File.Exists(_file) || _a.IsWide(_file, _target)) return;
+                        _a.Reapply(_file, _target);
+                        Fixes++;
+                        Log.Info($"{_a.Describe}: something wrote its own screen size; wide values put back ({Fixes}).");
+                        if (!_said)
+                        {
+                            _said = true;
+                            _say($"The launcher wrote its own screen size into {_a.Describe}. Preflight puts {_target.Width}x{_target.Height} back each time, as long as the launcher is open.");
+                        }
+                        return;
+                    }
+                    catch (IOException) { Thread.Sleep(30); }              // still being written
+                    catch (UnauthorizedAccessException) { Thread.Sleep(30); }
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_gate) _done = true;
+            _w.EnableRaisingEvents = false;
+            _w.Dispose();
+            _poll.Dispose();
         }
     }
 
@@ -203,6 +283,7 @@ namespace Preflight.Core
     public sealed class AssettoCorsaVideoIni : ConfigAdapter
     {
         public override string Describe => "video.ini";
+        public override bool LauncherRewrites => true;   // the launcher saves its own resolution (it can't list 7680x1440) over ours
         public override string FindFile(GameDef g)
         {
             var f = Path.Combine(Paths.Documents, "Assetto Corsa", "cfg", "video.ini");
