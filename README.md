@@ -38,7 +38,8 @@ três ecrãs. Quando sais, repõe tudo como estava.
   (câmara, guincho, grua), a partir de um mapa de teclas que podes editar.
 - **Força de centragem no volante (opcional).** No Arma 3 e nos veículos de
   terra do Elite Dangerous, Star Citizen e War Thunder, que não mandam força
-  ao volante, o Preflight segura uma mola e um amortecimento leves.
+  ao volante, o Preflight segura uma mola e um amortecimento leves. Ainda não
+  testada num volante real.
 - **Problemas conhecidos.** Os bugs mais reportados de cada jogo, com links
   para as fontes (Steam, fóruns oficiais, fabricantes). Cada um diz se o
   Preflight corrige (✓), corrige em parte, se se resolve em alguns passos ou

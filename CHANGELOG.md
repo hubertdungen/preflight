@@ -27,7 +27,8 @@
   the game drives the force itself, Preflight steps aside. A small helper,
   `PreflightForce.exe`, does this through DirectInput and stops with the game.
   The Wheel chip in Elite, Star Citizen and War Thunder now says how to bind a
-  wheel there.
+  wheel there. Not yet tried on a real force-feedback wheel: the helper has
+  only been checked on a PC without one.
 - **Assetto Corsa** joins the library (Steam). Triple screen uses the game's
   own triple view, where each side screen is drawn at its own angle. Preflight
   writes a 7680x1440 window and `MODE=TRIPLE` to `video.ini`, then spreads the

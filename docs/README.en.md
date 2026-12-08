@@ -37,7 +37,7 @@ When you quit, everything goes back the way it was.
   (camera, winch, crane), from a key map you can edit.
 - **Wheel centring force (optional).** In Arma 3 and the ground vehicles of
   Elite Dangerous, Star Citizen and War Thunder, which send the wheel no force,
-  Preflight holds a light spring and damping.
+  Preflight holds a light spring and damping. Not yet tried on a real wheel.
 - **Known issues.** The most reported bugs of each game, with links to the
   sources (Steam, official forums, vendors). Each one says whether Preflight
   fixes it (✓), fixes part of it, whether a few steps fix it, or whether there
