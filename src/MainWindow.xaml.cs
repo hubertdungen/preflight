@@ -361,6 +361,13 @@ namespace Preflight
                         .More($"{g.Name} doesn't read joysticks. Switch on Joystick → keys above. " + what));
             }
 
+            if (g.Warning != null)
+            {
+                (string title, string more)? gw = null;
+                try { gw = g.Warning(g); } catch (Exception ex) { Log.Warn($"{g.Name}: checking the game's files failed: {ex.Message}"); }
+                if (gw != null) vm.Checks.Add(CheckVM.Warn(gw.Value.title).More(gw.Value.more));
+            }
+
             if (WheelForce.Offered(g))
             {
                 var wb = WheelForce.Base(f.Controllers);

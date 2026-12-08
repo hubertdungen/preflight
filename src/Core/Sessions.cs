@@ -43,6 +43,11 @@ namespace Preflight.Core
                     try { g.BeforePlay(g, Say); }
                     catch (Exception ex) { Log.Warn($"{g.Name}: preparing the game's settings failed: {ex.Message}"); }
                 }
+                if (g.Warning != null && m.Kind != ModeKind.Bridge)
+                {
+                    try { var w = g.Warning(g); if (w != null) Say($"{w.Value.title}. {w.Value.more}"); }
+                    catch (Exception ex) { Log.Warn($"{g.Name}: checking the game's files failed: {ex.Message}"); }
+                }
                 switch (m.Kind)
                 {
                     case ModeKind.Play: PlayNormal(g); break;

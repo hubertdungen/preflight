@@ -241,6 +241,28 @@ namespace Preflight.Core
                 finally { File.Delete(tmp); }
             });
 
+            Check("Assetto Corsa: warns about a colour filter the game doesn't have (temp folder)", () =>
+            {
+                var root = Path.Combine(Path.GetTempPath(), $"preflight-ac-{Guid.NewGuid():N}");
+                try
+                {
+                    var pp = Directory.CreateDirectory(Path.Combine(root, "system", "cfg", "ppfilters")).FullName;
+                    foreach (var n in new[] { "default", "b&w", "natural" }) File.WriteAllText(Path.Combine(pp, n + ".ini"), "");
+                    var ini = Path.Combine(root, "video.ini");
+                    File.WriteAllText(ini, "[POST_PROCESS]\r\nENABLED=1\r\nFILTER=pureHDR-EYE\r\n\r\n[VIDEO]\r\nWIDTH=2560\r\n");
+                    var w = AssettoCorsaVideoIni.MissingFilter(root, ini);
+                    Assert(w != null && w.Value.title.Contains("pureHDR-EYE") && w.Value.more.Contains("black and white"), "missing filter: warning naming it and the b&w fallback");
+                    File.WriteAllText(ini, "[POST_PROCESS]\r\nENABLED=1\r\nFILTER=natural\r\n");
+                    Assert(AssettoCorsaVideoIni.MissingFilter(root, ini) == null, "installed filter: no warning");
+                    File.WriteAllText(ini, "[VIDEO]\r\nWIDTH=2560\r\n");
+                    Assert(AssettoCorsaVideoIni.MissingFilter(root, ini) == null, "no filter line: no warning");
+                    var g = GameCatalog.All.First(x => x.Id == "assetto-corsa");
+                    var real = g.Warning(g);
+                    return "ok; this PC: " + (real == null ? "filter installed (or game not here)" : real.Value.title);
+                }
+                finally { try { Directory.Delete(root, true); } catch { } }
+            });
+
             Check("ETS2/ATS config.cfg round trip (temp copy)", () => RoundTrip(new TruckConfigCfg(),
                 "# prism3d variable config data\r\n\r\nuset r_fullscreen \"1\"\r\nuset r_mode_width \"2560\"\r\nuset r_mode_height \"1440\"\r\nuset g_trackir \"0\"\r\n",
                 new[] { "uset r_mode_width \"7680\"", "uset r_mode_height \"1440\"", "uset r_fullscreen \"0\"", "uset r_windowed_borderless \"1\"", "uset g_trackir \"0\"" }));

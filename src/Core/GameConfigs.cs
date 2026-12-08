@@ -299,6 +299,32 @@ namespace Preflight.Core
             if (int.TryParse(aa, out var n) && n >= 4)
                 Note = $"Anti-aliasing is MSAA {n}x: heavy at {target.Width} wide. If it stutters, lower it to 2x in the launcher's Video options.";
         }
+        /// <summary>
+        /// The colour filter video.ini asks for, when the game doesn't have it (one from Pure or Custom Shaders Patch, after a
+        /// reinstall). Saving the launcher's options then falls back to the first filter on its list, which is b&amp;w.
+        /// </summary>
+        public static (string title, string more)? MissingFilter(GameDef g)
+        {
+            var dir = g.InstallDir();
+            return dir == null ? null : MissingFilter(dir, Path.Combine(Paths.Documents, "Assetto Corsa", "cfg", "video.ini"));
+        }
+
+        public static (string title, string more)? MissingFilter(string installDir, string videoIni)
+        {
+            var pp = Path.Combine(installDir, "system", "cfg", "ppfilters");
+            if (!File.Exists(videoIni) || !Directory.Exists(pp)) return null;
+            var filter = new AssettoCorsaVideoIni().Read(videoIni, new[] { "POST_PROCESS/FILTER" })["POST_PROCESS/FILTER"]?.Trim();
+            if (string.IsNullOrEmpty(filter) || File.Exists(Path.Combine(pp, filter + ".ini"))) return null;
+            var first = Directory.GetFiles(pp, "*.ini").Select(Path.GetFileNameWithoutExtension)
+                                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+            var fallback = first == null ? "" : first.Equals("b&w", StringComparison.OrdinalIgnoreCase)
+                ? " (b&w, so the game turns black and white)" : $" ({first})";
+            return ($"Colour filter \"{filter}\" is not installed",
+                    $"video.ini asks for it, but the game doesn't have it (it usually comes with Pure or Custom Shaders Patch). " +
+                    $"When you save the launcher's options, it falls back to the first filter on its list{fallback}. " +
+                    "Pick a filter in the launcher under Options › Video › Effects, or install the mod again.");
+        }
+
         private static (string section, string key) Split(string k) { var i = k.IndexOf('/'); return (k.Substring(0, i), k.Substring(i + 1)); }
         // the key line inside its own section only (.NET allows a lookbehind of any length)
         protected override Regex KeyPattern(string k)

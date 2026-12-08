@@ -37,6 +37,14 @@
   anti-aliasing is MSAA 4x or more, Preflight warns that it is heavy at that
   width. You also get a wheel guide, controller chips, head tracking through
   OpenTrack (the game reads TrackIR), and Save wheel setup for `controls.ini`.
+  The launcher can't list 7680x1440, so saving its Video options writes its
+  own size over Preflight's. Preflight now puts the wide size back each time,
+  as long as the launcher is open. Tested in game: the picture fills all three
+  monitors.
+  The Preflight check also warns when `video.ini` asks for a colour filter the
+  game doesn't have, which happens after a reinstall without Pure or Custom
+  Shaders Patch. When the launcher saves its options, it then falls back to the
+  b&w filter and the game turns black and white.
 
 ## 0.2.2-beta — 2026-12-08
 
