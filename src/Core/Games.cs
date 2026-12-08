@@ -243,7 +243,7 @@ namespace Preflight.Core
                     PlayNormal = g => Steam.Run(1465360),
                     Wide = new SnowRunnerVideoCfg(),
                     Modes = { Play(), Triple(ModeKind.HubTriple, null, true,
-                        "Still stretched for now: SnowRunner keeps its picture at one monitor's size, and Preflight spreads that over the three. A fix is being worked on. Everything is put back when you quit.", experimental: true) },
+                        "SnowRunner sizes itself to one monitor, so Preflight puts a small helper (version.dll) next to the game for this session: the game sees one monitor as wide as your row and draws the full picture. MSAA becomes TAA for the session (MSAA is far too heavy at this width). When you quit, the helper is removed and your settings come back.", experimental: true) },
                 },
                 new GameDef
                 {

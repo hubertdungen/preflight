@@ -56,7 +56,7 @@ When you quit, everything goes back the way it was.
 | Shadows of Doubt | ✓ [DoubtSpan](https://github.com/hubertdungen/doubtspan) | | |
 | SpaceBourne 2 | ✓ [SB2 HOTAS](https://github.com/hubertdungen/SpaceBourne2-HOTAS) | UDP | HOTAS/HOSAS and head tracking through the bridge |
 | Elite Dangerous | experimental | TrackIR | Native HOTAS |
-| SnowRunner | experimental | mouse-look (experimental) | Wheels |
+| SnowRunner | experimental, full picture | mouse-look (experimental) | Wheels. A small helper (`version.dll`) makes the game see the whole row as one monitor, for the session only. MSAA becomes TAA for the session |
 | RoadCraft | experimental | mouse-look (experimental) | Wheels |
 | Arma 3 | experimental | TrackIR | BattlEye-friendly |
 | Euro Truck Simulator 2 | experimental | TrackIR | Wheels. Not yet tested in a real game |
@@ -71,6 +71,12 @@ tool.
 
 Other Steam games: ⋯ menu › *Add your own game (games.json)*. They get Play and
 an experimental triple screen.
+
+**Triple-screen performance:** the game draws the whole row, for example
+7680×1440, about 3× the pixels of one 1440p monitor. Preflight tells you this
+before the game starts. Anti-aliasing costs the most: MSAA and supersampling
+grow with the width, while TAA and FXAA are light. Lower it first, then shadows
+and view distance.
 
 ## Requirements
 

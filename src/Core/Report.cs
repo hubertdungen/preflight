@@ -52,6 +52,7 @@ namespace Preflight.Core
             var sb = new StringBuilder();
             sb.AppendLine($"Preflight {AppInfo.Version}");
             sb.AppendLine($"Windows {Environment.OSVersion.Version} ({(Environment.Is64BitOperatingSystem ? "64-bit" : "32-bit")})");
+            sb.AppendLine($"Graphics: {Gpu.Describe()}");
             sb.AppendLine($"Report made {DateTime.Now:yyyy-MM-dd HH:mm}");
             sb.AppendLine();
             sb.AppendLine("Monitors now:");

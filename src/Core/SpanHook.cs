@@ -1,0 +1,152 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+
+namespace Preflight.Core
+{
+    /// <summary>
+    /// PreflightSpan (native\PreflightSpan): a small version.dll that Preflight puts next to a game's exe only for a
+    /// Triple screen session. Inside that game it reports the primary monitor as the whole row of monitors, so a game
+    /// that sizes itself to one monitor (SnowRunner) draws the full picture instead of a stretched one. It works for
+    /// any row Preflight plans (three equal screens, 4K with two 1440p, 1440p with two 1080p...), because the size
+    /// comes from the plan. Without the ini beside it, the DLL only forwards to Windows' own version.dll.
+    /// </summary>
+    public static class SpanHook
+    {
+        public const string DllName = "version.dll";
+        public const string IniName = "preflight-span.ini";
+        private const string Marker = "PreflightSpan-DLForge-1";
+
+        /// <summary>Copies the DLL and writes its settings. Returns a sentence for the user, or throws when it can't.</summary>
+        public static string Install(string exeDir, string exeName, Rect span)
+        {
+            var dll = Path.Combine(exeDir, DllName);
+            if (File.Exists(dll) && !IsOurs(dll))
+                throw new InvalidOperationException($"Another mod already uses {DllName} in the game folder (often an ASI loader). " +
+                                                    "Preflight left it alone, so the picture stays stretched.");
+            DeleteOld(exeDir);
+            var bytes = Embedded();
+            if (!File.Exists(dll) || !File.ReadAllBytes(dll).SequenceEqual(bytes)) File.WriteAllBytes(dll, bytes);
+            File.WriteAllText(Path.Combine(exeDir, IniName),
+                "; Written by Preflight for one Triple screen session; deleted when you quit.\r\n" +
+                $"[span]\r\nexe={exeName}\r\nx={span.X}\r\ny={span.Y}\r\nw={span.Width}\r\nh={span.Height}\r\n", Encoding.ASCII);
+            Log.Info($"PreflightSpan placed in {exeDir} for {exeName}: {span.Width}x{span.Height} at {span.X},{span.Y}.");
+            ActiveExe = exeName;
+            return $"Helper in place: {exeName} will see one {span.Width}x{span.Height} monitor (removed when you quit).";
+        }
+
+        /// <summary>Takes both files away again. The ini goes first: without it the DLL does nothing even if it stays.</summary>
+        /// <summary>The exe the helper was placed for in this session (null when it is not in place).</summary>
+        public static string ActiveExe { get; private set; }
+
+        public static void Remove(string exeDir)
+        {
+            ActiveExe = null;
+            if (exeDir == null) return;
+            var ini = Path.Combine(exeDir, IniName);
+            var dll = Path.Combine(exeDir, DllName);
+            try { if (File.Exists(ini)) File.Delete(ini); } catch (Exception ex) { Log.Warn($"Could not delete {ini}: {ex.Message}"); }
+            DeleteOld(exeDir);
+            if (!File.Exists(dll) || !IsOurs(dll)) return;
+            // Windows keeps the file locked for a few seconds while the game (or its crash reporter) is still closing.
+            for (int i = 0; i < 15; i++)
+            {
+                try { File.Delete(dll); Log.Info($"PreflightSpan removed from {exeDir}."); return; }
+                catch (Exception) when (i < 14) { System.Threading.Thread.Sleep(1000); }
+                catch (Exception ex)
+                {
+                    // Still in use: a file in use can be renamed, so the game folder gets its name back now and the
+                    // renamed copy is deleted the next time Preflight runs a session for this game.
+                    try { File.Move(dll, Path.Combine(exeDir, DllName + OldSuffix)); Log.Info($"PreflightSpan was still in use; renamed, deleted next time ({ex.Message})."); }
+                    catch (Exception ex2) { Log.Warn($"Could not delete {dll} (it does nothing without its ini): {ex2.Message}"); }
+                }
+            }
+        }
+
+        private const string OldSuffix = ".preflight-old";
+
+        private static void DeleteOld(string exeDir)
+        {
+            var old = Path.Combine(exeDir, DllName + OldSuffix);
+            try { if (File.Exists(old) && IsOurs(old)) File.Delete(old); } catch { }
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex FpsLine = new System.Text.RegularExpressions.Regex(
+            @"\] ([\d.]+) fps over .*?picture (\d+)x(\d+)(?:; video memory used (\d+) MB of a (\d+) MB budget)?");
+
+        /// <summary>
+        /// While the game runs, reads the helper's fps and video-memory lines (one every 20 s) and says once, with
+        /// the reason, when the game runs short of video memory or stays under 20 fps.
+        /// </summary>
+        public static void WatchFps(string exeName, Process game, string gameName, Action<string> say, CancellationToken ct)
+        {
+            var log = Path.Combine(Paths.Logs, "span-" + Path.GetFileNameWithoutExtension(exeName) + ".log");
+            int seen = 0, low = 0; bool warnedMem = false, warnedFps = false;
+            while (!ct.IsCancellationRequested && !(warnedMem && warnedFps))
+            {
+                try { if (game.WaitForExit(10000)) return; } catch { return; }
+                string[] lines;
+                try
+                {
+                    using (var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var r = new StreamReader(fs)) lines = r.ReadToEnd().Split('\n');
+                }
+                catch { continue; }
+                for (; seen < lines.Length - 1; seen++)   // the last piece is empty or a line still being written
+                {
+                    var m = FpsLine.Match(lines[seen]);
+                    if (!m.Success) continue;
+                    double fps = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                    if (!warnedMem && m.Groups[4].Success && long.Parse(m.Groups[4].Value) > long.Parse(m.Groups[5].Value) * 95 / 100)
+                    {
+                        warnedMem = true;
+                        say($"Heads-up: {gameName} uses {long.Parse(m.Groups[4].Value) / 1024.0:0.0} GB of the {long.Parse(m.Groups[5].Value) / 1024.0:0.0} GB of video memory " +
+                            "Windows gives it. A picture three monitors wide needs much more of it; past the limit the game stutters hard. " +
+                            "Lower texture quality and anti-aliasing in the game's graphics settings.");
+                        Log.Warn($"{gameName}: video memory near the limit ({lines[seen].Trim()}).");
+                    }
+                    low = fps < 20 ? low + 1 : 0;
+                    if (!warnedFps && low >= 2)
+                    {
+                        warnedFps = true;
+                        say($"Heads-up: {gameName} is running at about {fps:0} fps. At {m.Groups[2].Value}x{m.Groups[3].Value} the graphics card draws about three " +
+                            "monitors' worth of pixels every frame, so heavy settings cost three times as much. Lower these first in the game's graphics settings: " +
+                            "anti-aliasing (MSAA or supersampling cost the most; TAA or FXAA are light), then shadows, grass and view distance.");
+                        Log.Warn($"{gameName}: low frame rate ({lines[seen].Trim()}).");
+                    }
+                }
+            }
+        }
+
+        public static bool IsOurs(string path)
+        {
+            try
+            {
+                var data = File.ReadAllBytes(path);
+                var m = Encoding.ASCII.GetBytes(Marker);
+                for (int i = 0; i <= data.Length - m.Length; i++)
+                {
+                    int j = 0;
+                    while (j < m.Length && data[i + j] == m[j]) j++;
+                    if (j == m.Length) return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        public static byte[] Embedded()
+        {
+            using (var s = typeof(SpanHook).Assembly.GetManifestResourceStream("PreflightSpan.dll"))
+            {
+                if (s == null) throw new InvalidOperationException("This Preflight build has no PreflightSpan.dll inside.");
+                var ms = new MemoryStream();
+                s.CopyTo(ms);
+                return ms.ToArray();
+            }
+        }
+    }
+}

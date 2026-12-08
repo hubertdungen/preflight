@@ -32,6 +32,7 @@ namespace Preflight.Core
             });
 
             Check("wide-row plan on this PC (read-only)", () => Displays.PlanRow(Displays.Snapshot(), new SpanOptions()).Summary);
+            Check("graphics card and video memory (read-only)", () => Gpu.Describe());
 
             Check("plan: 1080p sides promoted to 1440p DSR around a 1440p centre", () =>
             {
@@ -90,12 +91,63 @@ namespace Preflight.Core
 
             Check("SnowRunner video.cfg round trip (temp copy, keys first/last/missing)", () =>
             {
-                RoundTrip(new SnowRunnerVideoCfg(), "{\"Video\":{\"AutoDetected\":true,\"WindowSizeX\":3840,\"WindowMode\":2,\"WindowSizeY\":2160},\"cfg_version\":1} ",
-                    new[] { "\"WindowSizeX\":7680", "\"WindowSizeY\":1440", "\"OutputSizeX\":7680", "\"OutputSizeY\":1440", "\"WindowMode\":0" });
-                RoundTrip(new SnowRunnerVideoCfg(), "{\"Video\":{\"OutputSizeX\":4096,\"WindowSizeX\":3840,\"OutputSizeY\":2160,\"WindowSizeY\":2160},\"cfg_version\":1} ",
-                    new[] { "\"OutputSizeX\":7680", "\"OutputSizeY\":1440", "\"WindowSizeX\":7680" });
-                return RoundTrip(new SnowRunnerVideoCfg(), "{\"Video\":{\"AutoDetected\":true},\"cfg_version\":1} ",
-                    new[] { "\"WindowSizeX\":7680", "\"WindowSizeY\":1440", "\"OutputSizeX\":7680", "\"OutputSizeY\":1440", "\"WindowMode\":0", "\"AutoDetected\":true" });
+                var bin = Path.Combine(Path.GetTempPath(), "preflight-srbin-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(bin);
+                try
+                {
+                    RoundTrip(new SnowRunnerVideoCfg { TestExeDir = bin }, "{\"Video\":{\"AutoDetected\":true,\"WindowSizeX\":3840,\"WindowMode\":2,\"WindowSizeY\":2160},\"cfg_version\":1} ",
+                        new[] { "\"WindowSizeX\":7680", "\"WindowSizeY\":1440", "\"OutputSizeX\":7680", "\"OutputSizeY\":1440", "\"WindowMode\":0" });
+                    // MSAA 8X (4) becomes TAA (key left out) for the session and comes back after; TAA (no key) stays as it is.
+                    var msaa = new SnowRunnerVideoCfg { TestExeDir = bin };
+                    RoundTrip(msaa, "{\"Video\":{\"AntialiasingQuality\":4,\"AutoDetected\":true,\"WindowMode\":0},\"cfg_version\":1} ",
+                        new[] { "\"WindowSizeX\":7680", "\"AutoDetected\":true" }, new[] { "AntialiasingQuality" });
+                    if (msaa.Note == null || !msaa.Note.Contains("TAA")) throw new Exception("no note about MSAA: " + msaa.Note);
+                    var taa = new SnowRunnerVideoCfg { TestExeDir = bin };
+                    RoundTrip(taa, "{\"Video\":{\"AntialiasingQuality\":1,\"WindowMode\":0},\"cfg_version\":1} ", new[] { "\"AntialiasingQuality\":1" });
+                    if (taa.Note.Contains("TAA")) throw new Exception("MSAA note without MSAA");
+                    RoundTrip(new SnowRunnerVideoCfg { TestExeDir = bin }, "{\"Video\":{\"OutputSizeX\":4096,\"WindowSizeX\":3840,\"OutputSizeY\":2160,\"WindowSizeY\":2160},\"cfg_version\":1} ",
+                        new[] { "\"OutputSizeX\":7680", "\"OutputSizeY\":1440", "\"WindowSizeX\":7680" });
+                    return RoundTrip(new SnowRunnerVideoCfg { TestExeDir = bin }, "{\"Video\":{\"AutoDetected\":true},\"cfg_version\":1} ",
+                        new[] { "\"WindowSizeX\":7680", "\"WindowSizeY\":1440", "\"OutputSizeX\":7680", "\"OutputSizeY\":1440", "\"WindowMode\":0", "\"AutoDetected\":true" });
+                }
+                finally { try { Directory.Delete(bin, true); } catch { } }
+            });
+
+            Check("PreflightSpan helper: placed, forwards version.dll, removed, never replaces another mod's (temp folder)", () =>
+            {
+                var bin = Path.Combine(Path.GetTempPath(), "preflight-span-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(bin);
+                try
+                {
+                    var note = SpanHook.Install(bin, "SnowRunner.exe", new Rect(-2560, 0, 7680, 1440));
+                    var dll = Path.Combine(bin, SpanHook.DllName);
+                    var ini = File.ReadAllText(Path.Combine(bin, SpanHook.IniName));
+                    if (!SpanHook.IsOurs(dll) || !ini.Contains("x=-2560") || !ini.Contains("w=7680")) throw new Exception("not placed as expected");
+
+                    // Loaded by this process (not SnowRunner.exe) it must stay a plain version.dll.
+                    var h = Native.LoadLibraryW(dll);
+                    if (h == IntPtr.Zero) throw new Exception("LoadLibrary failed " + System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+                    int size;
+                    try
+                    {
+                        var p = Native.GetProcAddress(h, "GetFileVersionInfoSizeW");
+                        var f = (GetSizeW)System.Runtime.InteropServices.Marshal.GetDelegateForFunctionPointer(p, typeof(GetSizeW));
+                        size = (int)f(Path.Combine(Environment.SystemDirectory, "notepad.exe"), IntPtr.Zero);
+                    }
+                    finally { Native.FreeLibrary(h); }
+                    if (size <= 0) throw new Exception("GetFileVersionInfoSizeW was not forwarded");
+
+                    SpanHook.Remove(bin);
+                    if (File.Exists(dll) || File.Exists(Path.Combine(bin, SpanHook.IniName))) throw new Exception("not removed");
+
+                    File.WriteAllText(dll, "another mod");
+                    try { SpanHook.Install(bin, "SnowRunner.exe", new Rect(-2560, 0, 7680, 1440)); throw new Exception("replaced another mod's version.dll"); }
+                    catch (InvalidOperationException) { }
+                    SpanHook.Remove(bin);
+                    if (File.ReadAllText(dll) != "another mod") throw new Exception("touched another mod's version.dll");
+                    return $"{SpanHook.Embedded().Length / 1024} KB; forwarded GetFileVersionInfoSizeW = {size}";
+                }
+                finally { try { Directory.Delete(bin, true); } catch { } }
             });
 
             Check("problem report hides user, PC and Steam account", () =>
@@ -292,7 +344,10 @@ namespace Preflight.Core
             return failed == 0 ? 0 : 1;
         }
 
-        private static string RoundTrip(ConfigAdapter a, string original, string[] expectAfterApply)
+        [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Winapi, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private delegate uint GetSizeW(string file, IntPtr handle);
+
+        private static string RoundTrip(ConfigAdapter a, string original, string[] expectAfterApply, string[] expectGone = null)
         {
             var tmp = Path.Combine(Path.GetTempPath(), $"preflight-cfg-{Guid.NewGuid():N}.tmp");
             try
@@ -303,8 +358,10 @@ namespace Preflight.Core
                 a.ApplyWide(tmp, target);
                 var wide = File.ReadAllText(tmp);
                 foreach (var e in expectAfterApply) if (!wide.Contains(e)) throw new Exception($"after apply, missing {e}: {wide}");
+                foreach (var e in expectGone ?? new string[0]) if (wide.Contains(e)) throw new Exception($"after apply, still has {e}: {wide}");
                 if (a is SnowRunnerVideoCfg) Json.Parse(wide);
                 a.Restore(tmp, old);
+                a.Unprepare(tmp);
                 var back = File.ReadAllText(tmp);
                 if (back != original) throw new Exception($"restore differs:\n{original}\n---\n{back}");
                 return "apply + exact restore";

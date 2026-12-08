@@ -58,7 +58,7 @@ três ecrãs. Quando sais, repõe tudo como estava.
 | Shadows of Doubt | ✓ [DoubtSpan](https://github.com/hubertdungen/doubtspan) | | |
 | SpaceBourne 2 | ✓ [SB2 HOTAS](https://github.com/hubertdungen/SpaceBourne2-HOTAS) | UDP | HOTAS/HOSAS e head tracking através da bridge |
 | Elite Dangerous | experimental | TrackIR | HOTAS nativo |
-| SnowRunner | experimental | mouse-look (experimental) | Volantes |
+| SnowRunner | experimental, imagem completa | mouse-look (experimental) | Volantes. Um pequeno ajudante (`version.dll`) faz o jogo ver a fila inteira como um só monitor, só durante a sessão. O MSAA passa a TAA na sessão |
 | RoadCraft | experimental | mouse-look (experimental) | Volantes |
 | Arma 3 | experimental | TrackIR | Compatível com o BattlEye |
 | Euro Truck Simulator 2 | experimental | TrackIR | Volantes. Ainda não testado num jogo real |
@@ -73,6 +73,12 @@ ferramenta dedicada.
 
 Outros jogos do Steam: menu ⋯ › *Add your own game (games.json)*. Ficam com
 Play e um triple screen experimental.
+
+**Desempenho em triple screen:** o jogo desenha a fila inteira, por exemplo
+7680×1440, cerca de 3× os pixels de um monitor 1440p. O Preflight diz-te isto
+antes de o jogo arrancar. O que pesa mais é o anti-aliasing: MSAA e
+supersampling crescem com a largura, e TAA ou FXAA são leves. Baixa-o primeiro,
+e depois as sombras e a distância de visão.
 
 ## Requisitos
 

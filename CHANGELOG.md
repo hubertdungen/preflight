@@ -2,12 +2,31 @@
 
 ## 0.2.2-beta — unreleased
 
-- SnowRunner triple screen: Preflight now writes Windowed mode, the window size
-  and the render size (`WindowMode`, `WindowSizeX/Y`, `OutputSizeX/Y` in
-  `video.cfg`) and puts them back when you quit. **Still stretched:** tests show
-  SnowRunner limits its window and render to one monitor's size whatever the file
-  says, so the 7680×1440 window shows a 2560-wide picture. A fix that makes the
-  game see one wide monitor is being worked on; the mode says so meanwhile.
+- **SnowRunner triple screen draws the full picture, no longer stretched, and needs no
+  NVIDIA Surround.** SnowRunner sizes its window and picture to one monitor
+  whatever `video.cfg` says. For the session Preflight puts a small helper
+  (PreflightSpan, `version.dll`, source in `native/PreflightSpan`) next to
+  `SnowRunner.exe`. Inside the game only, it reports the main monitor as the
+  whole row (for example 7680×1440 at -2560,0), so the game draws at that size.
+  It works for any row Preflight plans: three equal screens, 4K with two 1440p,
+  1440p with two 1080p. It never replaces another mod's `version.dll`. Without
+  its settings file it only passes calls through to Windows' own, and it is
+  removed when you quit (if Windows still holds it, it is renamed and deleted
+  next time). Preflight also writes Windowed mode and the window and picture
+  size in `video.cfg`, and puts them back.
+- SnowRunner: MSAA is switched to TAA for the triple-screen session, and your
+  setting comes back when you quit. Across 7680×1440, MSAA 8X ran at 3 fps on an
+  RTX 3080 (graphics card at 95%, only a third of its memory used); TAA held 60.
+- Triple-screen sessions take the title bar off the game window even when the
+  game already sized it right.
+- Before a triple-screen game starts, Preflight says how many times the main
+  monitor's pixels it will draw and what to lower first if it stutters. It also
+  warns when the graphics card has less than 8 GB of video memory. With the
+  helper (SnowRunner), Preflight reads the game's fps and video memory every
+  20 s and warns, with the reason, if it stays under 20 fps or nears its
+  memory limit.
+- The log and **Report a problem…** now include the graphics card and its video
+  memory.
 - Restoring `video.cfg` after several added keys no longer leaves a stray comma.
 - One log per Preflight session (`logs\preflight-<date>-<time>.log`). Logs older
   than 14 days are deleted when Preflight starts, and the folder never grows past

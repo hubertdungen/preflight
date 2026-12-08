@@ -37,6 +37,8 @@
   <ItemGroup>
     <Resource Include="Assets\preflight.ico" />
     <Resource Include="Assets\logo-256.png" />
+    <!-- Built from native\PreflightSpan by its build.ps1 (needs Visual Studio C++); committed so Preflight builds without it. -->
+    <EmbeddedResource Include="Resources\PreflightSpan.dll" LogicalName="PreflightSpan.dll" />
   </ItemGroup>
 
 </Project>

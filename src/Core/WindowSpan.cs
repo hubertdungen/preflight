@@ -138,9 +138,12 @@ namespace Preflight.Core
         /// Re-applies the rectangle while the game settles (renderers often recreate or resize their window
         /// at startup). Bounded: stops instead of fighting a game that keeps changing it.
         /// </summary>
+        /// <summary>Title bar or sizing border (a game told it is on one wide monitor sizes its window right but keeps the frame).</summary>
+        public static bool HasFrame(IntPtr hwnd) => (Native.GetStyle(hwnd) & (Native.WS_CAPTION | Native.WS_THICKFRAME)) != 0;
+
         public static IntPtr Stabilize(Process p, IntPtr hwnd, Rect target, int seconds, int maxCorrections, CancellationToken ct, Action<string> status)
         {
-            int corrections = 0; var until = DateTime.Now.AddSeconds(seconds);
+            int corrections = 0, frameFixes = 0; var until = DateTime.Now.AddSeconds(seconds);
             while (DateTime.Now < until)
             {
                 ct.ThrowIfCancellationRequested();
@@ -154,6 +157,12 @@ namespace Preflight.Core
                     if (++corrections > maxCorrections) throw new InvalidOperationException($"The game kept resizing its window ({maxCorrections} corrections). Stopped to avoid a tug of war.");
                     Place(hwnd, target, true);
                     status($"Window placed at {target} (correction {corrections}).");
+                }
+                else if (r != null && frameFixes < 5 && HasFrame(hwnd))
+                {
+                    // Right size, but with a title bar: take the frame off (a few times at most, never a tug of war).
+                    Place(hwnd, target, true);
+                    status(++frameFixes == 1 ? "Took the title bar off the game window." : $"Took the title bar off again ({frameFixes}).");
                 }
                 Thread.Sleep(750);
             }
@@ -173,7 +182,7 @@ namespace Preflight.Core
                     var h = MainWindow(p.Id);
                     if (h != IntPtr.Zero) hwnd = h;
                     var r = GetRect(hwnd);
-                    if (r != null && r.Width > 300 && !r.Close(target, 2))
+                    if (r != null && r.Width > 300 && (!r.Close(target, 2) || HasFrame(hwnd)))
                     {
                         if (++consecutive <= 5) { try { Place(hwnd, target, true); status("Window drifted; put it back."); } catch { } }
                     }

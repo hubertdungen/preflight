@@ -172,6 +172,7 @@ namespace Preflight.Core
                     toolArgs = "-NoUserCfg";
                 }
 
+                if (plan != null) LoadHint(g, plan);
                 Say($"Running {m.Tool.Name}…");
                 var lastLines = new Queue<string>();
                 int code = Tools.Run(m.Tool, toolArgs, line =>
@@ -211,6 +212,7 @@ namespace Preflight.Core
             try
             {
                 var plan = PrepareDisplays(m, state);
+                LoadHint(g, plan);
                 if (g.Wide != null)
                 {
                     var file = g.Wide.FindFile(g) ?? throw new InvalidOperationException(g.Wide.MissingHint);
@@ -218,6 +220,7 @@ namespace Preflight.Core
                     state.ConfigFile = file; state.ConfigOld = g.Wide.PreviewOld(file, plan.Target); state.Save();
                     g.Wide.ApplyWide(file, plan.Target);
                     Say($"{g.Wide.Describe}: {plan.Target.Width}x{plan.Target.Height} windowed.");
+                    if (g.Wide.Note != null) Say(g.Wide.Note);
                 }
 
                 Say($"Starting {g.Name}…");
@@ -230,10 +233,30 @@ namespace Preflight.Core
                 Say($"Found {proc.ProcessName}. Spreading its window to {plan.Target}…");
                 hwnd = WindowSpan.Stabilize(proc, hwnd, plan.Target, 45, 25, ct, Say);
                 Say($"{g.Name} spans {plan.Target.Width}x{plan.Target.Height}. Have a good one — everything goes back when you quit.");
+                var helperExe = SpanHook.ActiveExe;
+                if (helperExe != null) Task.Run(() => { try { SpanHook.WatchFps(helperExe, proc, g.Name, Say, ct); } catch (Exception ex) { Log.Warn("fps watch: " + ex.Message); } });
                 WindowSpan.Watch(proc, hwnd, plan.Target, true, ct, Say);
                 Say($"{g.Name} closed.");
             }
             finally { Cleanup(state, null, Say); }
+        }
+
+        /// <summary>
+        /// Says, before the game starts, how much more the graphics card will draw, and what to lower if it stutters.
+        /// Only when the row is at least twice the pixels of the main monitor.
+        /// </summary>
+        private void LoadHint(GameDef g, SpanPlan plan)
+        {
+            var main = plan.Items.FirstOrDefault(i => i.Old.Primary)?.Old;
+            if (main == null || main.Width * main.Height == 0) return;
+            double times = (double)plan.Target.Width * plan.Target.Height / ((double)main.Width * main.Height);
+            if (times < 2) return;
+            long vramMb = Gpu.VideoMemoryMB();
+            var mem = vramMb <= 0 ? "" : vramMb < 8 * 1024
+                ? $" Your graphics card has {vramMb / 1024.0:0.#} GB of video memory, which is tight at this size: lower texture quality too."
+                : $" Your graphics card has {vramMb / 1024.0:0.#} GB of video memory.";
+            Say($"{g.Name} will draw {plan.Target.Width}x{plan.Target.Height}, {times:0.#}x the pixels of your main monitor, so expect fewer fps than usual. " +
+                "If it stutters, lower anti-aliasing first (MSAA and supersampling grow fastest with width; TAA or FXAA are light), then shadows and view distance." + mem);
         }
 
         private SpanPlan PrepareDisplays(ModeDef m, SessionState state)
@@ -334,6 +357,8 @@ namespace Preflight.Core
                     if (g?.Wide != null && File.Exists(state.ConfigFile)) { g.Wide.Restore(state.ConfigFile, state.ConfigOld); say($"{g.Wide.Describe} restored."); }
                 }
                 catch (Exception ex) { Log.Error($"Could not restore the game settings: {ex.Message}"); }
+                try { GameCatalog.Find(state.GameId)?.Wide?.Unprepare(state.ConfigFile); }
+                catch (Exception ex) { Log.Error($"Could not tidy the game folder: {ex.Message}"); }
             }
             if (state?.ScaleRestore != null)
                 foreach (var kv in state.ScaleRestore)

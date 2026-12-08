@@ -31,12 +31,21 @@ namespace Preflight.Core
         }
 
         /// <summary>Returns the previous values (null = the key did not exist).</summary>
-        public Dictionary<string, string> PreviewOld(string file, Rect target) => Read(file, WideValues(target).Select(v => v.key));
+        public Dictionary<string, string> PreviewOld(string file, Rect target) => Read(file, ValuesFor(file, target).Select(v => v.key));
 
-        public void ApplyWide(string file, Rect target) { Prepare(file, target); Set(file, WideValues(target).ToDictionary(v => v.key, v => v.value)); }
+        public void ApplyWide(string file, Rect target) { Note = null; Prepare(file, target); Set(file, ValuesFor(file, target).ToDictionary(v => v.key, v => v.value)); }
+
+        /// <summary>The wide values, plus any that depend on what the file holds now (null value = key left out for the session).</summary>
+        protected virtual IEnumerable<(string key, string value)> ValuesFor(string file, Rect target) => WideValues(target);
 
         /// <summary>Anything else the wide mode needs next to the settings file (e.g. a monitor-layout file of its own).</summary>
         protected virtual void Prepare(string file, Rect target) { }
+
+        /// <summary>Takes away what <see cref="Prepare"/> added (after the game has closed, and after a crash too).</summary>
+        public virtual void Unprepare(string file) { }
+
+        /// <summary>A sentence for the user from the last <see cref="ApplyWide"/>, or null.</summary>
+        public string Note { get; protected set; }
 
         public void Restore(string file, Dictionary<string, string> old) => Set(file, old);
 
@@ -108,6 +117,20 @@ namespace Preflight.Core
             ("WindowSizeX", t.Width.ToString()), ("WindowSizeY", t.Height.ToString()),
             ("OutputSizeX", t.Width.ToString()), ("OutputSizeY", t.Height.ToString()),
         };
+
+        // AntialiasingQuality: 4 is MSAA 8X; the key is left out for TAA, the default (both seen in the file the game
+        // writes); 2 and 3 are taken to be MSAA 2X and 4X. SnowRunner's MSAA gets far heavier with the picture's width:
+        // across 7680x1440, MSAA 8X ran at 3 fps on an RTX 3080 (GPU at 95%, only a third of its memory in use) and TAA
+        // at a steady 60. So for the session MSAA becomes TAA; the player's own setting comes back when they quit.
+        private const string AaKey = "AntialiasingQuality";
+        private static bool HasMsaa(Dictionary<string, string> v) => int.TryParse(v[AaKey], out int q) && q >= 2;
+
+        protected override IEnumerable<(string key, string value)> ValuesFor(string file, Rect t)
+        {
+            var v = WideValues(t).ToList();
+            if (HasMsaa(Read(file, new[] { AaKey }))) v.Add((AaKey, null));
+            return v;
+        }
         protected override Regex KeyPattern(string key) => new Regex($"\"{key}\"\\s*:\\s*(-?[0-9.]+)");
         protected override string Format(string key, string value) => $"\"{key}\":{value}";
         protected override string Insert(string text, string key, string value)
@@ -118,6 +141,39 @@ namespace Preflight.Core
         // Inserting or removing keys may leave ",,", "{," or ",}" behind: keep the JSON valid.
         protected override string Tidy(string json) =>
             Regex.Replace(Regex.Replace(Regex.Replace(json, ",(\\s*,)+", ","), "\\{\\s*,", "{"), ",\\s*\\}", "}");
+
+        // SnowRunner fits its window and picture to one monitor whatever video.cfg says, so the PreflightSpan
+        // helper makes it see the whole row as that monitor. A failure here only leaves the picture stretched.
+        protected override void Prepare(string file, Rect target)
+        {
+            var bin = TestExeDir ?? ExeDir();
+            if (bin == null) { Note = "Could not find SnowRunner.exe, so the picture may stay stretched."; return; }
+            try { Note = SpanHook.Install(bin, "SnowRunner.exe", target); }
+            catch (Exception ex) { Note = ex.Message; Log.Warn("PreflightSpan: " + ex.Message); }
+            if (HasMsaa(Read(file, new[] { AaKey })))
+                Note += $" Anti-aliasing: MSAA is switched to TAA for this session. MSAA works on every pixel several times, and at {target.Width}x{target.Height} " +
+                        "that is about three monitors' worth: it can drop the game to a few fps even on a fast graphics card. Your MSAA comes back when you quit.";
+        }
+
+        public override void Unprepare(string file) => SpanHook.Remove(TestExeDir ?? ExeDir());
+
+        /// <summary>Self-test only: a temporary folder standing in for the game's exe folder.</summary>
+        public string TestExeDir;
+
+        /// <summary>The folder of SnowRunner.exe (Steam: Sources\Bin under the game folder).</summary>
+        public static string ExeDir()
+        {
+            var root = GameCatalog.Find("snowrunner")?.InstallDir();
+            if (root == null) return null;
+            var usual = Path.Combine(root, "Sources", "Bin");
+            if (File.Exists(Path.Combine(usual, "SnowRunner.exe"))) return usual;
+            try
+            {
+                var exe = Directory.EnumerateFiles(root, "SnowRunner.exe", SearchOption.AllDirectories).FirstOrDefault();
+                return exe == null ? null : Path.GetDirectoryName(exe);
+            }
+            catch { return null; }
+        }
     }
 
     /// <summary>Arma 3: Documents\Arma 3\Arma3.cfg (displayMode=0 is a normal window).</summary>
