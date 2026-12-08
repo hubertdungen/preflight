@@ -91,9 +91,11 @@ namespace Preflight.Core
             Check("SnowRunner video.cfg round trip (temp copy, keys first/last/missing)", () =>
             {
                 RoundTrip(new SnowRunnerVideoCfg(), "{\"Video\":{\"AutoDetected\":true,\"WindowSizeX\":3840,\"WindowMode\":2,\"WindowSizeY\":2160},\"cfg_version\":1} ",
-                    new[] { "\"WindowSizeX\":7680", "\"WindowSizeY\":1440", "\"WindowMode\":2" });
+                    new[] { "\"WindowSizeX\":7680", "\"WindowSizeY\":1440", "\"OutputSizeX\":7680", "\"OutputSizeY\":1440", "\"WindowMode\":2" });
+                RoundTrip(new SnowRunnerVideoCfg(), "{\"Video\":{\"OutputSizeX\":4096,\"WindowSizeX\":3840,\"OutputSizeY\":2160,\"WindowSizeY\":2160},\"cfg_version\":1} ",
+                    new[] { "\"OutputSizeX\":7680", "\"OutputSizeY\":1440", "\"WindowSizeX\":7680" });
                 return RoundTrip(new SnowRunnerVideoCfg(), "{\"Video\":{\"AutoDetected\":true},\"cfg_version\":1} ",
-                    new[] { "\"WindowSizeX\":7680", "\"WindowSizeY\":1440", "\"AutoDetected\":true" });
+                    new[] { "\"WindowSizeX\":7680", "\"WindowSizeY\":1440", "\"OutputSizeX\":7680", "\"OutputSizeY\":1440", "\"AutoDetected\":true" });
             });
 
             Check("Arma3.cfg round trip (temp copy)", () => RoundTrip(new Arma3Cfg(),

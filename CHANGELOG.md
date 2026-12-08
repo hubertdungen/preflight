@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2-beta — 2026-12-08
+
+- SnowRunner triple screen: the picture was stretched 3× because only the window
+  size was wide. Preflight now also writes the render size (`OutputSizeX/Y` in
+  `video.cfg`), so the game draws a real 7680×1440 picture. Both are put back
+  when you quit.
+- Restoring `video.cfg` after several added keys no longer leaves a stray comma.
+
 ## 0.2.1-beta — 2026-12-08
 
 - The DL Forge mark under the library: an outline that draws itself in, fills on

@@ -99,7 +99,13 @@ namespace Preflight.Core
             candidates.Add(Path.Combine(mine, "video.cfg"));
             return candidates.FirstOrDefault(File.Exists);
         }
-        protected override IEnumerable<(string, string)> WideValues(Rect t) => new[] { ("WindowSizeX", t.Width.ToString()), ("WindowSizeY", t.Height.ToString()) };
+        // WindowSize is the window; OutputSize is the resolution the game renders at. With only the window wide,
+        // SnowRunner renders at the desktop size and Windows stretches it 3x across the screens.
+        protected override IEnumerable<(string, string)> WideValues(Rect t) => new[]
+        {
+            ("WindowSizeX", t.Width.ToString()), ("WindowSizeY", t.Height.ToString()),
+            ("OutputSizeX", t.Width.ToString()), ("OutputSizeY", t.Height.ToString()),
+        };
         protected override Regex KeyPattern(string key) => new Regex($"\"{key}\"\\s*:\\s*(-?[0-9.]+)");
         protected override string Format(string key, string value) => $"\"{key}\":{value}";
         protected override string Insert(string text, string key, string value)
@@ -109,7 +115,7 @@ namespace Preflight.Core
         }
         // Inserting or removing keys may leave ",,", "{," or ",}" behind: keep the JSON valid.
         protected override string Tidy(string json) =>
-            Regex.Replace(Regex.Replace(Regex.Replace(json, ",\\s*,", ","), "\\{\\s*,", "{"), ",\\s*\\}", "}");
+            Regex.Replace(Regex.Replace(Regex.Replace(json, ",(\\s*,)+", ","), "\\{\\s*,", "{"), ",\\s*\\}", "}");
     }
 
     /// <summary>Arma 3: Documents\Arma 3\Arma3.cfg (displayMode=0 is a normal window).</summary>
