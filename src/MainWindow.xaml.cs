@@ -351,6 +351,7 @@ namespace Preflight
             {
                 string how = g.Tracking == HeadTrack.TrackIR ? "The game reads TrackIR natively, so OpenTrack's freetrack output just works."
                            : g.Tracking == HeadTrack.Udp ? "The SB2 bridge receives OpenTrack on UDP port 4242."
+                           : g.Tracking == HeadTrack.CameraMod ? "Optional injected camera mod: OpenTrack UDP 127.0.0.1:4242, known Steam builds, single player. Shares dinput8.dll with the FFB amplifier: use one at a time. Camera movement must be verified in-game."
                            : "The game has no head tracking of its own: OpenTrack turns your head into mouse-look.";
                 if (!f.OtInstalled)
                     vm.Checks.Add(CheckVM.Note("Head tracking: OpenTrack is not installed").More("Free, a normal webcam is enough. " + how).With("Install", InstallOpenTrack));
@@ -528,6 +529,9 @@ namespace Preflight
                     IssueFixes.HasSavedLayout(g) ? "Saved: Preflight puts it back before every start. Saving again replaces it." : "Keeps your side-window layout and puts it back before every start.",
                     () => RunIssueFix(vm, "msfs-save-windows")));
             vm.Actions.Add(new ActionVM("\uE897", "Setup guide", "Step-by-step camera, PS Eye and game controls setup.", () => SetupGuideWindow.Show(this, g)));
+            vm.Actions.Add(new ActionVM("\uE713", "Controller profiles…", "Optional per-game profiles for your wheel, HOTAS and other controls.", () => DeviceProfilesWindow.Show(this, g)));
+            if (g.Id == "assetto-corsa")
+                vm.Actions.Add(new ActionVM("\uE713", "Launcher…", "Optionally open Content Manager instead of the standard Assetto Corsa launcher.", () => AssettoLauncherWindow.Show(this)));
             if (ForceGain.Offered(g))
                 vm.Actions.Add(new ActionVM("\uE9D9", "Force feedback…", "Measure the game's force signal, then optionally increase it where there is headroom.", () => ForceGainWindow.Show(this, g)));
             if (RudderMix.Offered(g))
@@ -822,6 +826,11 @@ namespace Preflight
 
         private void OnOpenTrackToggled(GameVM vm, bool on)
         {
+            if (!on && SnowHeadTracking.Offered(vm.Def))
+            {
+                try { SnowHeadTracking.Disable(vm.Def); }
+                catch (Exception ex) { Log.Warn("SnowRunner camera cleanup: " + ex.Message); }
+            }
             if (on && _facts != null && !_facts.OtInstalled) InstallOpenTrack();
             else if (_facts != null && _facts.Games.TryGetValue(vm.Def.Id, out var gf)) BuildGame(vm, gf, _facts);
         }
@@ -1371,6 +1380,8 @@ namespace Preflight
             LaunchStep.ClearValue(System.Windows.Controls.TextBlock.ForegroundProperty);
             LaunchStep.Foreground = Brushes.White;
             LaunchHint.Text = "";
+            LaunchProfilesText.Text = DeviceProfiles.Enabled(vm.Def) ? DeviceProfiles.Summary(vm.Def, DeviceProfiles.CurrentControllers()) : "";
+            LaunchProfilesPanel.Visibility = DeviceProfiles.Enabled(vm.Def) ? Visibility.Visible : Visibility.Collapsed;
             LaunchStop.Visibility = Visibility.Visible;
             LaunchHide.Content = "Back to Preflight";
             LaunchBar.Width = 110;
@@ -1427,6 +1438,9 @@ namespace Preflight
                 ? "Preflight puts your screens and settings back when you close the game."
                 : vm.Def.LaunchHint != null ? vm.Def.LaunchHint(vm.Def) : "";
             LaunchStop.Visibility = stillRunning ? Visibility.Visible : Visibility.Collapsed;
+            // An unverified controller preset remains visible with an Open software action.
+            // The game still launches; default/off profiles preserve the existing overlay timing.
+            if (DeviceProfiles.Enabled(vm.Def)) return;
             await Task.Delay(TimeSpan.FromSeconds(3.5));
             if (_launchVm != vm) return;
             if (_launchMinimize && _busy) { _minimizedByUs = true; WindowState = WindowState.Minimized; }
@@ -1464,6 +1478,10 @@ namespace Preflight
         }
 
         private void LaunchHide_Click(object sender, RoutedEventArgs e) => HideLaunch();
+        private void LaunchProfilesOpen_Click(object sender, RoutedEventArgs e)
+        {
+            if (_launchVm != null) DeviceProfilesWindow.OpenSoftware(this, _launchVm.Def);
+        }
 
         // ================= demo (screenshots only) =================
 

@@ -20,6 +20,8 @@ namespace Preflight.Core
         public Dictionary<string, bool> HeadTracking { get; set; } = new Dictionary<string, bool>();   // per game; missing = default
         public string Theme { get; set; } = "light";   // light | dark | system
         public bool InstalledOnly { get; set; }        // library filter: All or Installed
+        public bool UseContentManager { get; set; }
+        public string ContentManagerExe { get; set; }
 
         private static Settings _current;
         public static Settings Current => _current ?? (_current = Json.ReadFile<Settings>(Paths.Settings) ?? new Settings());
@@ -37,7 +39,7 @@ namespace Preflight.Core
         {
             if (g == null || g.Tracking == HeadTrack.None) return false;
             if (HeadTracking != null && HeadTracking.TryGetValue(g.Id, out var on)) return on;
-            return g.Tracking != HeadTrack.Mouse && OpenTrack.Installed;
+            return g.Tracking != HeadTrack.Mouse && g.Tracking != HeadTrack.CameraMod && OpenTrack.Installed;
         }
         public void SetOpenTrack(string id, bool on)
         {
@@ -58,6 +60,7 @@ namespace Preflight.Core
 
         public Dictionary<string, bool> WheelForce { get; set; } = new Dictionary<string, bool>();     // per game; missing = off
         public Dictionary<string, ForceGainProfile> ForceGain { get; set; } = new Dictionary<string, ForceGainProfile>();
+        public Dictionary<string, List<DeviceProfileBinding>> DeviceProfiles { get; set; } = new Dictionary<string, List<DeviceProfileBinding>>();
         public string WheelForceLevel { get; set; } = "Medium";                                         // Light, Medium or Strong
         public bool WheelForceOn(GameDef g) => g != null && Core.WheelForce.Offered(g) && WheelForce != null && WheelForce.TryGetValue(g.Id, out var on) && on;
         public void SetWheelForce(string id, bool on)

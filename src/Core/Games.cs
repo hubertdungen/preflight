@@ -74,6 +74,7 @@ namespace Preflight.Core
         /// <summary>Starts the game through the platform it was installed with.</summary>
         public void Launch()
         {
+            if (AssettoLauncher.TryLaunch(this)) return;
             var w = Where();
             if (w?.Launch != null) w.Launch();
             else PlayNormal(this);
@@ -240,7 +241,7 @@ namespace Preflight.Core
                 },
                 new GameDef
                 {
-                    Id = "snowrunner", Wheel = Wheels.SnowRunner(), Tracking = HeadTrack.Mouse, Name = "SnowRunner", Tagline = "Off-road trucking", SteamAppId = 1465360,
+                    Id = "snowrunner", Wheel = Wheels.SnowRunner(), Tracking = HeadTrack.CameraMod, Name = "SnowRunner", Tagline = "Off-road trucking", SteamAppId = 1465360,
                     Detect = () => Steam.GameDir(1465360), Processes = new[] { "SnowRunner" },
                     PlayNormal = g => Steam.Run(1465360),
                     Wide = new SnowRunnerVideoCfg(),
@@ -268,7 +269,7 @@ namespace Preflight.Core
                 new GameDef
                 {
                     Id = "assetto-corsa", Wheel = Wheels.AssettoCorsa(), Tracking = HeadTrack.TrackIR, Name = "Assetto Corsa", Tagline = "Racing sim (Kunos)", SteamAppId = 244210,
-                    Detect = () => Steam.GameDir(244210), Processes = new[] { "acs" }, Launchers = new[] { "AssettoCorsa", "Content Manager", "AssettoCorsa_original" },
+                    Detect = () => Steam.GameDir(244210), Processes = new[] { "acs" }, Launchers = new[] { "AssettoCorsa", "Content Manager", "ContentManager", "AssettoCorsa_original" },
                     PlayNormal = g => Steam.Run(244210), LaunchHint = g => "Pick a car and a track in the launcher, then press Drive.",
                     Wide = new AssettoCorsaVideoIni(), AgainFromLauncher = true, Warning = AssettoCorsaVideoIni.MissingFilter,
                     Modes = { Play(), Triple(ModeKind.HubTriple, null, true,
@@ -277,6 +278,21 @@ namespace Preflight.Core
                 },
                 TruckSim("ets2", "Euro Truck Simulator 2", "Truck driving across Europe", 227300, "eurotrucks2"),
                 TruckSim("ats", "American Truck Simulator", "Truck driving across the USA", 270880, "amtrucks"),
+                new GameDef
+                {
+                    Id = "beamng-drive", Name = "BeamNG.drive", Tagline = "Soft-body vehicle simulation", SteamAppId = 284160,
+                    Detect = () => Steam.GameDir(284160), Tracking = HeadTrack.TrackIR, Wheel = BeamNg.WheelGuide(),
+                    Processes = new[] { "BeamNG.drive.x64" }, Launchers = new[] { "BeamNG.drive", "BeamNG.drive.launcher" },
+                    PlayNormal = g => Steam.Run(284160), Controls = BeamNg.ControlFiles,
+                    Modes =
+                    {
+                        Play(),
+                        Triple(ModeKind.HubTriple, null, true,
+                            "Experimental window span with BeamNG's own multi-monitor renderer. First set Options → Display → Borderless and Multi-Monitor Render in the game, adjust the side-view angles and Apply Display Settings. Preflight prepares the monitor row, spans the game window and restores its display changes on exit. It does not enable native rendering or guess monitor angles. Mixed monitor models/types are outside BeamNG's documented requirements; this setup has not been tested here.", experimental: true)
+                    },
+                    LaunchHint = g => "In the BeamNG launcher choose normal play. Native TrackIR/OpenTrack must start before the game. For triple screen, configure Borderless and Multi-Monitor Render once in Options → Display.",
+                    Notes = "Native multi-monitor rendering is experimental and documented for three matching monitors, Borderless mode and Surround/Eyefinity disabled. Preflight's mixed-monitor row and native camera/FFB require local verification. Controls are backed up from the documented user-folder location; no bindings or graphics configuration are invented."
+                },
                 new GameDef
                 {
                     Id = "dcs", Tracking = HeadTrack.TrackIR, Name = "DCS World", Tagline = "Combat flight sim", SteamAppId = 223750, FreeToPlay = true,

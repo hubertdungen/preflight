@@ -617,6 +617,94 @@ namespace Preflight.Core
                 }
                 finally { Directory.Delete(dir, true); }
             });
+            Check("controller profiles: optional, per-device, per-game and explicit status", () =>
+            {
+                var legacy = Json.Read<Settings>("{\"HeadTracking\":{\"snowrunner\":true}}");
+                Assert(legacy.DeviceProfiles.Count == 0 && legacy.HeadTracking["snowrunner"], "old settings changed");
+                var b = new DeviceProfileBinding { DeviceId = "VID_346E&PID_0004", DeviceName = "R5", PresetName = "R5-ETS2+ATS-JacksonRao", IsFallback = true };
+                Assert(!b.Enabled && !b.StartSoftware, "not off by default");
+                Assert(DeviceProfiles.Notice(b, new Controller[0]).Contains("not detected"), "missing controller not shown");
+                var devices = new[] { new Controller { VidPid = b.DeviceId, Name = "MOZA R5 Base" } };
+                var note = DeviceProfiles.Notice(b, devices); Assert(note.Contains("Not confirmed as applied") && note.Contains("alternative"), "unverified preset mislabeled");
+                b.PresetFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")); Assert(DeviceProfiles.Notice(b, devices).Contains("missing"), "missing preset not shown");
+                b.PresetHash = "expected";
+                try { using (var locked = new FileStream(b.PresetFile, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None)) Assert(DeviceProfiles.Notice(b, devices).Contains("could not be read"), "locked preset must not abort launch"); }
+                finally { File.Delete(b.PresetFile); }
+                Assert(!DeviceProfiles.ValidId("346E") && !DeviceProfiles.ValidSoftware("cmd /c anything"), "invalid device/software accepted");
+                Assert(DeviceProfiles.Providers.All(p => !p.CanApplyCompletePreset), "unverified full-preset claim");
+                var settings = new Settings { DeviceProfiles = new Dictionary<string, List<DeviceProfileBinding>> { ["snowrunner"] = new List<DeviceProfileBinding> { b, new DeviceProfileBinding { Provider = "other", DeviceName = "HOTAS" } } } };
+                var back = Json.Read<Settings>(Json.Write(settings)); Assert(back.DeviceProfiles["snowrunner"].Count == 2 && !back.DeviceProfiles.ContainsKey("roadcraft") && back.ForceGain.Count == 0 && back.HeadTracking.Count == 0, "profiles leaked into another feature/game");
+                return "default off, multiple controls, explicit unverified/fallback status, missing device/preset, separate FFB and OpenTrack";
+            });
+            Check("MOZA factory preset discovery is read-only", () =>
+            {
+                var p = DeviceProfiles.Providers[0].Presets().FirstOrDefault(x => x.Model == "R5" && x.GameId == 22);
+                if (p == null) return "No local R5 truck preset; factory discovery remains optional.";
+                var hash = ForceGain.Hash(p.File); var again = DeviceProfiles.ReadMozaPreset(p.File);
+                Assert(again != null && again.Hash == hash && hash == ForceGain.Hash(p.File), "preset was modified");
+                Assert(p.Official && p.Name.Contains("ETS2") && p.TorqueLimit.HasValue, "factory metadata missing");
+                return p.Name + "; metadata only, no SDK setter or profile application";
+            });
+            Check("SnowRunner injected-camera protocol preserves camera and curves", () =>
+            {
+                var source = "[modules]\r\ntracker-dll=neuralnet\r\nprotocol-dll=win32-mouse\r\nfilter-dll=accela-hamilton\r\n[neuralnet-tracker]\r\ncamera-name=PS3 Eye open driver\r\nforce-fps=2\r\n[curves]\r\nyaw=original\r\n";
+                var updated = OpenTrack.SetOutput(source, HeadTrack.CameraMod);
+                foreach (var key in new[] { "camera-name=PS3 Eye open driver", "force-fps=2", "filter-dll=accela-hamilton", "yaw=original", "protocol-dll=udp", "port=4242" }) Assert(updated.Contains(key), "missing " + key);
+                Assert(OpenTrack.ProfileName(GameCatalog.Find("snowrunner")) == "SnowRunner - Camera mod.ini", "legacy mouse profile reused");
+                Assert(new Settings().StartsOpenTrack(new GameDef { Id = "test", Tracking = HeadTrack.CameraMod }) == false, "new users unexpectedly opted in");
+                return "separate UDP profile; PS Eye, FPS, filter and curves preserved; opt-in";
+            });
+            Check("SnowRunner camera mod fingerprint (read-only)", () =>
+            {
+                var exe = ForceGain.Exe(GameCatalog.Find("snowrunner"));
+                return exe == null ? "No installed compatible path; install remains gated." : (SnowHeadTracking.Supported(exe) ? "Installed Steam build matches pinned 0.3.4 camera profile; actual hooks/head pose pending." : "Unknown build correctly refused; mod will not be installed.");
+            });
+            Check("SnowRunner camera deployment preserves other mods", () =>
+            {
+                var archive = Path.Combine(Paths.Downloads, "SnowRunnerHeadTracking-v0.3.4-installer.zip");
+                if (!File.Exists(archive)) return "Archive not cached; deployment check skipped. No game files changed.";
+                var dir = Path.Combine(Path.GetTempPath(), "preflight-camera-test-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+                try
+                {
+                    var record = Path.Combine(dir, "owned.json"); var dll = Path.Combine(dir, "dinput8.dll");
+                    File.WriteAllText(dll, "other mod"); bool refused = false;
+                    try { SnowHeadTracking.Deploy(dir, archive, record); } catch (InvalidOperationException) { refused = true; }
+                    Assert(refused && File.ReadAllText(dll) == "other mod" && !File.Exists(record), "foreign loader overwritten"); File.Delete(dll);
+                    var lease = SnowHeadTracking.Deploy(dir, archive, record); Assert(ForceGain.Hash(dll) == SnowHeadTracking.LoaderHash, "loader hash");
+                    Assert(SnowHeadTracking.Remove(lease, record) && !File.Exists(dll), "owned cleanup");
+                    lease = SnowHeadTracking.Deploy(dir, archive, record); File.WriteAllText(dll, "replacement");
+                    Assert(!SnowHeadTracking.Remove(lease, record) && File.ReadAllText(dll) == "replacement", "replacement removed");
+                    return "checksum pinning, foreign-file refusal, owned install/remove and replacement preservation in a temporary folder";
+                }
+                finally { Directory.Delete(dir, true); }
+            });
+            Check("Assetto Content Manager: optional launcher and existing installation", () =>
+            {
+                var legacy = Json.Read<Settings>("{}"); Assert(!legacy.UseContentManager, "launcher unexpectedly enabled");
+                var round = Json.Read<Settings>(Json.Write(new Settings { UseContentManager = true, ContentManagerExe = @"C:\Tools\Content Manager.exe" }));
+                Assert(round.UseContentManager && round.ContentManagerExe.EndsWith("Content Manager.exe"), "launcher setting lost");
+                Assert(!AssettoLauncher.IsContentManager(AppInfo.ExePath) && !AssettoLauncher.IsContentManager("missing.exe"), "unrelated executable accepted");
+                var game = GameCatalog.Find("assetto-corsa"); Assert(game.AgainFromLauncher && game.Launchers.Contains("ContentManager") && game.Launchers.Contains("Content Manager"), "launcher lifetime tracking missing");
+                var detected = AssettoLauncher.Find();
+                return detected == null ? "No installed copy detected; optional locate/fallback available. No game launched." : "Existing copy detected at " + detected + "; no game or launcher started by this test.";
+            });
+            Check("BeamNG catalogue and documented user-folder resolution", () =>
+            {
+                var game = GameCatalog.Find("beamng-drive"); Assert(game != null && game.SteamAppId == 284160 && game.Tracking == HeadTrack.TrackIR && game.Wheel != null && game.Controls != null, "features missing");
+                Assert(game.Modes.Any(m => m.NeedsWideRow && m.Experimental) && game.Wide == null, "native triple setup must not invent graphics settings");
+                Assert(!WheelForce.Offered(game) && !ForceGain.Offered(game), "unexpected centring/amplifier");
+                var dir = Path.Combine(Path.GetTempPath(), "preflight-beam-test-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+                try
+                {
+                    var ini = Path.Combine(dir, "BeamNG.drive.ini");
+                    Assert(BeamNg.UserFolder(ini) == Path.Combine(dir, "BeamNG.drive", "current"), "default folder");
+                    File.WriteAllText(ini, "version=0.38\nuserFolder=custom user data\n"); Assert(BeamNg.UserFolder(ini) == Path.Combine(dir, "custom user data"), "relative user folder");
+                    File.WriteAllText(ini, "userFolder=" + Path.Combine(dir, "absolute") + "\n"); Assert(BeamNg.UserFolder(ini) == Path.Combine(dir, "absolute"), "absolute user folder");
+                    File.WriteAllText(ini, "userFolder=\nversion=0.38\n"); Assert(BeamNg.UserFolder(ini) == Path.Combine(dir, "BeamNG.drive", "current"), "empty user folder must not consume the next setting");
+                }
+                finally { Directory.Delete(dir, true); }
+                return "catalogue, native TrackIR, controller profiles/backups and experimental window span; actual game/three-view rendering not tested";
+            });
             sb.AppendLine(failed == 0 ? "ALL PASSED" : $"{failed} FAILED");
             File.WriteAllText(reportPath, sb.ToString(), Encoding.UTF8);
             return failed == 0 ? 0 : 1;

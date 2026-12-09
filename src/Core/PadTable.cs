@@ -105,6 +105,14 @@ namespace Preflight.Core
                 [PadGroup.Panel] = N("Button boxes bind like wheel buttons."),
             },
             ["ets2"] = TruckSim("Euro Truck Simulator 2"),
+            ["beamng-drive"] = new Dictionary<PadGroup, PadSupport>
+            {
+                [PadGroup.Gamepad] = N("Configure driving and camera in Options → Controls."),
+                [PadGroup.PlayStation] = N("Several PlayStation controllers are listed by BeamNG; inspect Hardware and bind the actual device."),
+                [PadGroup.Wheel] = N("Native wheel/FFB support, including MOZA R5; rim buttons and pedals may need bindings." + WheelSteam),
+                [PadGroup.Flight] = H("Extra axes/buttons can be bound manually; flight-rudder mixing is not assumed to be car steering."),
+                [PadGroup.Panel] = H("Bind button boxes and extra controls in the game's Hardware/Bindings pages."),
+            },
             ["ats"] = TruckSim("American Truck Simulator"),
             ["dcs"] = new Dictionary<PadGroup, PadSupport>
             {

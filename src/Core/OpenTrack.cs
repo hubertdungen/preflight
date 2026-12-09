@@ -19,6 +19,7 @@ namespace Preflight.Core
         TrackIR,   // the game reads TrackIR natively: OpenTrack "freetrack 2.0 Enhanced" output
         Udp,       // a bridge listens on UDP 127.0.0.1:4242 (SB2 HOTAS)
         Mouse,     // no native support: OpenTrack moves the mouse (free-look games, experimental)
+        CameraMod, // optional, version-checked camera mod receives OpenTrack UDP
     }
 
     /// <summary>
@@ -71,9 +72,30 @@ namespace Preflight.Core
             Log.Info("OpenTrack started.");
         }
 
+        public static string PrepareAndStart(GameDef g)
+        {
+            // OpenTrack caches its profile list and game-detection settings.
+            // Reload gracefully only at an explicit camera-mod game launch.
+            var detection = ReadDetection();
+            bool needsReload = CurrentProfile != ProfileName(g) || !File.Exists(Path.Combine(ProfileDir, ProfileName(g)))
+                || g.Processes.Any(p => !detection.TryGetValue(p + ".exe", out var profile) || profile != ProfileName(g));
+            if (g.Tracking == HeadTrack.CameraMod && Running && needsReload)
+            {
+                var other = GameCatalog.All.FirstOrDefault(x => x.Id != g.Id && x.HeadTracking && x.IsRunning());
+                if (other != null) throw new InvalidOperationException($"{other.Name} is using head tracking. Close it before starting SnowRunner's camera profile.");
+                foreach (var p in Process.GetProcessesByName("opentrack"))
+                {
+                    if (!p.CloseMainWindow() || !p.WaitForExit(4000)) throw new InvalidOperationException("Finish or close OpenTrack's options dialog, then restart the game to load its camera profile. OpenTrack was not force-closed.");
+                }
+            }
+            var note = Prepare(g);
+            if (!Running) Start();
+            return note;
+        }
+
         // ---------- per-game profile + game detection ----------
 
-        public static string ProfileName(GameDef g) => Regex.Replace(g.Name, @"[\\/:*?""<>|]+", "").Trim() + ".ini";
+        public static string ProfileName(GameDef g) => Regex.Replace(g.Name, @"[\\/:*?""<>|]+", "").Trim() + (g.Tracking == HeadTrack.CameraMod ? " - Camera mod.ini" : ".ini");
 
         /// <summary>
         /// Makes sure the game has a profile with the right output and that OpenTrack starts tracking
@@ -90,6 +112,11 @@ namespace Preflight.Core
             else
             {
                 var text = BaseProfileText(out var from);
+                if (g.Tracking == HeadTrack.CameraMod)
+                {
+                    var legacy = Path.Combine(ProfileDir, g.Name + ".ini");
+                    if (File.Exists(legacy)) { text = File.ReadAllText(legacy); from = Path.GetFileName(legacy); }
+                }
                 text = SetOutput(text, g.Tracking);
                 File.WriteAllText(path, text, new UTF8Encoding(false));
                 note = $"Created the OpenTrack profile \"{name}\"" + (from != null ? $" from your \"{from}\" camera settings." : " (webcam tracker).");
@@ -100,7 +127,7 @@ namespace Preflight.Core
             foreach (var p in g.Processes)
             {
                 var exe = p + ".exe";
-                if (!map.ContainsKey(exe)) { map[exe] = name; changed = true; }
+                if (!map.ContainsKey(exe) || (g.Tracking == HeadTrack.CameraMod && map[exe] == g.Name + ".ini")) { map[exe] = name; changed = true; }
             }
             if (changed) WriteGlobal("executable-list", string.Concat(map.Select(kv => $"{RS}{kv.Key}{US}{kv.Value}")));
             if (!string.Equals(ReadGlobal("executable-detector-enabled"), "true", StringComparison.OrdinalIgnoreCase))
@@ -136,11 +163,12 @@ namespace Preflight.Core
             return "[modules]\r\ntracker-dll=neuralnet\r\nprotocol-dll=freetrack\r\nfilter-dll=accela\r\n";
         }
 
-        private static string SetOutput(string text, HeadTrack kind)
+        public static string SetOutput(string text, HeadTrack kind)
         {
             switch (kind)
             {
                 case HeadTrack.Udp:
+                case HeadTrack.CameraMod:
                     text = IniSet(text, "modules", "protocol-dll", "udp");
                     text = IniSet(text, "udp-proto", "ip1", "127");
                     text = IniSet(text, "udp-proto", "ip2", "0");

@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.6.0-beta — 2026-12-09
+
+- **BeamNG.drive** catalogue entry, Steam launch, native TrackIR/OpenTrack,
+  wheel/FFB and controller guidance, optional controller-software profiles and
+  backup/restore of regular and per-vehicle input maps.
+- **Experimental triple screen** reuses display planning, borderless window
+  spanning and display recovery. First enable BeamNG's native Multi-Monitor
+  Render in its Display settings and configure the side angles. Preflight does
+  not invent those settings or claim that a wide window proves three views.
+- User-folder detection follows BeamNG's documented INI pointer, including
+  absolute, relative, empty and default locations. No game binding/graphics file
+  format is guessed or rewritten. Native options remain under the user's control.
+- BeamNG documents matching monitor models/types; mixed screens and actual
+  gameplay, FFB and camera behaviour remain untested here.
+
+## 0.5.1-beta — 2026-12-09
+
+- **Assetto Corsa → Launcher…** optionally opens an existing Content Manager.
+  Off by default; detects a running/known copy or accepts Locate. Missing/failed
+  launch falls back to the game's normal launcher. Both common process names
+  participate in the existing triple-screen launcher lifetime handling.
+- Content Manager is not installed or configured by Preflight. Choose car/track
+  and Drive there. Existing OpenTrack and screen preparation remain unchanged;
+  live triple-screen behaviour with Content Manager still needs validation.
+
+## 0.5.0-beta — 2026-12-09
+
+- **SnowRunner camera-mod head tracking**: optional switch, version-checked
+  SnowRunnerHeadTracking 0.3.4 (MIT), pinned archive/component SHA-256, UDP
+  127.0.0.1:4242 and a separate OpenTrack profile copied from the existing setup.
+  The legacy mouse-look profile is preserved. No native TrackIR support is claimed.
+- Owned camera files can be removed when switching off, with the game closed;
+  a running game needs a restart. Unknown builds and foreign loaders are preserved.
+  Single-player camera hooks/head-pose and triple-screen coexistence need a real
+  in-game check. The camera loader and FFB amplifier both use dinput8.dll and
+  cannot be deployed together; version.dll triple-screen support stays separate.
+- **Controller profiles…** for every game: multiple wheel/HOTAS/other controls,
+  per-game associations, factory MOZA preset discovery, expected-profile launch
+  notice and optional opening of the manufacturer's software. Off by default.
+  No complete-preset loading is claimed without a verified supported integration.
+- The existing R5 ETS2/ATS factory preset can be chosen as an explicitly labelled
+  alternative for SnowRunner/RoadCraft. No preset, torque limit or SDK parameter
+  is written. In-game steering/pedal bindings still require a physical first test.
+
 ## 0.4.0-beta — 2026-12-09
 
 - Optional **Force feedback…** panel for SnowRunner, RoadCraft, ETS2, ATS and

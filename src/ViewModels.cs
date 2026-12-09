@@ -199,6 +199,8 @@ namespace Preflight
         // head tracking switch
         public bool ShowOpenTrack => Def.HeadTracking;
         public string TrackingLabel =>
+            Def.Tracking == HeadTrack.CameraMod ? "Head tracking through camera mod (OpenTrack starts with the game; next launch)"
+            :
             Def.Tracking == HeadTrack.Udp ? "Head tracking through the SB2 bridge (OpenTrack starts with the game)"
             : Def.Tracking == HeadTrack.Mouse ? "Head tracking as mouse-look (OpenTrack, experimental)"
             : "Head tracking (OpenTrack starts with the game)";

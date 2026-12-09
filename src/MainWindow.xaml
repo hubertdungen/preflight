@@ -620,6 +620,13 @@
                     </Border>
                 </Border>
                 <TextBlock x:Name="LaunchHint" Foreground="#CCFFFFFF" FontSize="14" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,16,0,0"/>
+                <Border x:Name="LaunchProfilesPanel" Visibility="Collapsed" BorderBrush="#557DD3FC" BorderThickness="1" Background="#CC101820" CornerRadius="12" Padding="18" Margin="0,16,0,0" MaxWidth="760">
+                    <StackPanel>
+                        <TextBlock Text="CONTROLLER PROFILES" Foreground="#FF7DD3FC" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="LaunchProfilesText" Foreground="White" TextWrapping="Wrap"/></ScrollViewer>
+                        <Button Content="Open controller software" Style="{StaticResource OverlayButton}" HorizontalAlignment="Center" Click="LaunchProfilesOpen_Click" Margin="0,12,0,0"/>
+                    </StackPanel>
+                </Border>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,34,0,0">
                     <Button x:Name="LaunchStop" Style="{StaticResource OverlayButton}" Click="Cancel_Click">
                         <StackPanel Orientation="Horizontal">
