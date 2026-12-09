@@ -81,6 +81,7 @@ namespace Preflight
             BuildLibrary();
             LibraryCount.Text = "Looking for your games…";
             await RefreshAsync();
+            if (DemoGame == null) await Task.Run(() => ForceGain.Recover());
             // The saved library filter; with nothing installed, Installed would show an empty library.
             if (Settings.Current.InstalledOnly && DemoGame == null && _games.Any(g => g.Installed)) FilterInstalled.IsChecked = true;
             var last = _games.FirstOrDefault(g => g.Def.Id == Settings.Current.LastGame && g.Installed)
@@ -95,6 +96,7 @@ namespace Preflight
                 if (DemoPanel == "--demo-rudder" && RudderMix.Offered(previewGame)) RudderSetupWindow.Show(this, previewGame);
                 if (DemoPanel == "--demo-guide") SetupGuideWindow.Show(this, previewGame);
                 if (DemoPanel == "--demo-suggest") SuggestGameWindow.Show(this);
+                if (DemoPanel == "--demo-ffb") ForceGainWindow.Show(this, previewGame);
                 return;
             }
             if (UpdatedFrom != null)
@@ -526,6 +528,8 @@ namespace Preflight
                     IssueFixes.HasSavedLayout(g) ? "Saved: Preflight puts it back before every start. Saving again replaces it." : "Keeps your side-window layout and puts it back before every start.",
                     () => RunIssueFix(vm, "msfs-save-windows")));
             vm.Actions.Add(new ActionVM("\uE897", "Setup guide", "Step-by-step camera, PS Eye and game controls setup.", () => SetupGuideWindow.Show(this, g)));
+            if (ForceGain.Offered(g))
+                vm.Actions.Add(new ActionVM("\uE9D9", "Force feedback…", "Measure the game's force signal, then optionally increase it where there is headroom.", () => ForceGainWindow.Show(this, g)));
             if (RudderMix.Offered(g))
                 vm.Actions.Add(new ActionVM("\uE709", "Pedals + stick…", "Optional analogue rudder mixer, live preview and fine control.", () => ConfigureRudder(vm)));
             if (g.HeadTracking)
@@ -1617,7 +1621,7 @@ namespace Preflight
         {
             if (_refreshing || _facts == null) return;
             var defs = _games.Select(g => g.Def).ToList();
-            var (running, ot, pads) = await Task.Run(() => (defs.ToDictionary(d => d.Id, d => d.IsRunning()), OpenTrack.Running, Devices.XInputSlots().Count));
+            var (running, ot, pads) = await Task.Run(() => { ForceGain.Recover(); return (defs.ToDictionary(d => d.Id, d => d.IsRunning()), OpenTrack.Running, Devices.XInputSlots().Count); });
             if (_xinputCount >= 0 && pads != _xinputCount) { _devices.Stop(); _devices.Start(); }   // wireless pads switching on or off
             _xinputCount = pads;
             bool changed = ot != _facts.OtRunning;

@@ -40,6 +40,7 @@ namespace Preflight.Core
                 if (m.Kind != ModeKind.Bridge && Settings.Current.StickKeysOn(g)) StickKeys.Start(g, Say);
                 if (m.Kind != ModeKind.Bridge && Settings.Current.WheelForceOn(g)) WheelForce.Start(g, Say);
                 if (m.Kind != ModeKind.Bridge) RudderMix.Start(g, Say);
+                if (m.Kind != ModeKind.Bridge) ForceGain.Prepare(g, Say);
                 if (g.BeforePlay != null && m.Kind != ModeKind.Bridge && !g.IsRunning())
                 {
                     try { g.BeforePlay(g, Say); }

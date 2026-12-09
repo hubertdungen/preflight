@@ -549,6 +549,74 @@ namespace Preflight.Core
                 }
                 finally { foreach (var d in devices) d.Dispose(); }
             });
+            Check("FFB amplifier: eligibility, signal limits and separation", () =>
+            {
+                var now = DateTime.UtcNow;
+                var r = new ForceGainReport { Schema = 1, Source = ForceGain.Marker, Session = new string('a', 32), ExeHash = "hash", Wheel = "346E:0004", AppliedPercent = 100, Seconds = 60, Samples = 1200, ActiveSamples = 1000, ActiveSeconds = 50, Updates = 100, Devices = 1, Types = 1, Peak = .4 };
+                int Limit() => ForceGain.AllowedPercent(r, "hash", "346E:0004", now, now, out _);
+                Assert(Limit() == 200, "headroom should allow 200");
+                r.Peak = .6; Assert(Limit() == 150, "measured ceiling");
+                r.Peak = .98; Assert(Limit() == 100, "clipping blocks boost");
+                r.Peak = double.NaN; Assert(Limit() == 100, "NaN must block");
+                r.Peak = 0; Assert(Limit() == 100, "silence is not headroom"); r.Peak = .4;
+                r.ActiveSeconds = 29; Assert(Limit() == 100, "insufficient drive"); r.ActiveSeconds = 50;
+                r.AppliedPercent = 150; Assert(Limit() == 100, "boosted report is not baseline"); r.AppliedPercent = 100;
+                r.UnknownSamples = 1; Assert(Limit() == 100, "unknown effects"); r.UnknownSamples = 0;
+                r.Opaque = true; Assert(Limit() == 100, "vendor path"); r.Opaque = false;
+                r.Fault = true; Assert(Limit() == 100, "driver failure"); r.Fault = false;
+                r.Devices = 2; Assert(Limit() == 100, "ambiguous duplicate base"); r.Devices = 1;
+                Assert(ForceGain.AllowedPercent(r, "changed", r.Wheel, now, now, out _) == 100, "changed game");
+                Assert(ForceGain.AllowedPercent(r, r.ExeHash, "1234:5678", now, now, out _) == 100, "changed wheel");
+                Assert(ForceGain.AllowedPercent(r, r.ExeHash, r.Wheel, now.AddDays(-8), now, out _) == 100, "stale baseline");
+                Assert(ForceGain.AllowedPercent(null, r.ExeHash, r.Wheel, now, now, out _) == 100, "no data");
+                Assert(new ForceGainProfile().Mode == "Off" && new ForceGainProfile().Percent == 100, "opt in only");
+                foreach (var id in new[] { "snowrunner", "roadcraft", "ets2", "ats", "assetto-corsa" }) Assert(ForceGain.Offered(GameCatalog.Find(id)) && !WheelForce.Offered(GameCatalog.Find(id)), "centring overlap " + id);
+                foreach (var id in new[] { "war-thunder", "star-citizen", "arma-3", "elite-dangerous", "unknown" }) Assert(!ForceGain.Offered(new GameDef { Id = id }), "excluded " + id);
+                return "No data, clipping, unknown force, old measurement, different game/wheel all keep boost locked; default off; separate allowlists.";
+            });
+            Check("FFB amplifier: installed game import inspection (read-only)", () =>
+            {
+                return string.Join("; ", new[] { "snowrunner", "roadcraft", "ets2", "ats", "assetto-corsa" }.Select(id =>
+                {
+                    var g = GameCatalog.Find(id); var exe = ForceGain.Exe(g);
+                    if (exe == null) return g.Name + ": no supported x64 DirectInput executable found";
+                    Assert(ForceGain.ImportsDirectInput(exe), "import gate failed " + id);
+                    return g.Name + ": x64 DirectInput8Create import verified at " + exe;
+                }));
+            });
+            Check("FFB amplifier: temporary deployment and foreign files", () =>
+            {
+                var dir = Path.Combine(Path.GetTempPath(), "preflight-gain-test-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+                try
+                {
+                    // A tiny PE import fixture, never executed; no game installation is modified.
+                    var exe = Path.Combine(dir, "SnowRunner.exe"); var bytes = new byte[2048];
+                    using (var stream = new MemoryStream(bytes)) using (var b = new BinaryWriter(stream))
+                    {
+                        b.Write((ushort)0x5a4d); stream.Position = 0x3c; b.Write(128); stream.Position = 128; b.Write(0x4550); b.Write((ushort)0x8664); b.Write((ushort)1);
+                        stream.Position = 148; b.Write((ushort)240); stream.Position = 152; b.Write((ushort)0x20b); stream.Position = 272; b.Write(0x1000);
+                        stream.Position = 392; b.Write(new byte[8]); b.Write(1024); b.Write(0x1000); b.Write(1024); b.Write(512);
+                        stream.Position = 512; b.Write(0x1080); b.Write(0); b.Write(0); b.Write(0x1050); b.Write(0x1080);
+                        stream.Position = 592; b.Write(Encoding.ASCII.GetBytes("dinput8.dll\0")); stream.Position = 640; b.Write((ulong)0x10a0); stream.Position = 674; b.Write(Encoding.ASCII.GetBytes("DirectInput8Create\0"));
+                    }
+                    File.WriteAllBytes(exe, bytes); Assert(ForceGain.ImportsDirectInput(exe), "PE import fixture");
+                    Assert(!ForceGain.ImportsDirectInput(AppInfo.ExePath), "managed app should not qualify");
+                    var dll = Path.Combine(dir, "dinput8.dll"); var ini = Path.Combine(dir, "preflight-gain.ini"); var record = Path.Combine(dir, "session.json");
+                    File.WriteAllText(dll, "foreign mod");
+                    bool blocked = false; try { ForceGain.Install("snowrunner", exe, "346E:0004", 100, Path.Combine(dir, "report.json"), record); } catch (InvalidOperationException) { blocked = true; }
+                    Assert(blocked && File.ReadAllText(dll) == "foreign mod" && !File.Exists(record), "foreign DLL preserved"); File.Delete(dll);
+                    File.WriteAllText(ini, "foreign ini"); blocked = false;
+                    try { ForceGain.Install("snowrunner", exe, "346E:0004", 100, Path.Combine(dir, "report.json"), record); } catch (InvalidOperationException) { blocked = true; }
+                    Assert(blocked && File.ReadAllText(ini) == "foreign ini", "foreign ini preserved"); File.Delete(ini);
+                    var lease = ForceGain.Install("snowrunner", exe, "346E:0004", 100, Path.Combine(dir, "report.json"), record);
+                    Assert(File.Exists(record) && File.Exists(dll) && File.ReadAllText(ini).Contains("percent=100"), "session installed");
+                    Assert(ForceGain.Remove(lease, record) && !File.Exists(dll) && !File.Exists(ini) && !File.Exists(record), "exact owned cleanup");
+                    lease = ForceGain.Install("snowrunner", exe, "346E:0004", 100, Path.Combine(dir, "report.json"), record); File.WriteAllText(dll, "replacement mod");
+                    Assert(!ForceGain.Remove(lease, record) && File.ReadAllText(dll) == "replacement mod", "foreign replacement survives cleanup");
+                    return "x64 import gate; existing DLL/ini preserved; owned session removed; replacement mod preserved.";
+                }
+                finally { Directory.Delete(dir, true); }
+            });
             sb.AppendLine(failed == 0 ? "ALL PASSED" : $"{failed} FAILED");
             File.WriteAllText(reportPath, sb.ToString(), Encoding.UTF8);
             return failed == 0 ? 0 : 1;

@@ -1,6 +1,14 @@
 # Force feedback plan: amplifier and per-game force
 
-Plan only, written 2026-12-08 against Preflight 0.2.3 (unreleased). Nothing here is built.
+Original plan written 2026-12-08 against Preflight 0.2.3 (unreleased).
+
+**Implementation update (0.4.0-beta):** original-signal measurement, conservative
+headroom gating and optional per-game 100–200% amplification are implemented for
+the x64 DirectInput import path of SnowRunner, RoadCraft, ETS2, ATS and Assetto
+Corsa. See [FFB validation](FFB-VALIDATION.md) for what was tested and the hardware
+checks still outstanding. The historical research/alternatives below remain a
+plan, including SDK integrations and telemetry-generated effects; those are not
+implemented. No real force-feedback wheel was available during implementation.
 
 Two follow-ups to the 0.2.3 **Wheel centring force**:
 

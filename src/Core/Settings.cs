@@ -57,6 +57,7 @@ namespace Preflight.Core
         }
 
         public Dictionary<string, bool> WheelForce { get; set; } = new Dictionary<string, bool>();     // per game; missing = off
+        public Dictionary<string, ForceGainProfile> ForceGain { get; set; } = new Dictionary<string, ForceGainProfile>();
         public string WheelForceLevel { get; set; } = "Medium";                                         // Light, Medium or Strong
         public bool WheelForceOn(GameDef g) => g != null && Core.WheelForce.Offered(g) && WheelForce != null && WheelForce.TryGetValue(g.Id, out var on) && on;
         public void SetWheelForce(string id, bool on)

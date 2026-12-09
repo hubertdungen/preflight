@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0-beta — 2026-12-09
+
+- Optional **Force feedback…** panel for SnowRunner, RoadCraft, ETS2, ATS and
+  Assetto Corsa. Separate settings from centring force and OpenTrack; off by default.
+- Measure original DirectInput force commands before offering 100–200% signal
+  gain. At least 30 seconds of active known effects, one recognised wheel, no
+  near-limit samples, and a baseline matching the executable hash and wheel
+  within seven days are required. No data never unlocks boost.
+- Conservative summed effect-envelope bounds, not a physical torque sensor.
+  Unknown effects, vendor escapes, untracked COM paths, uncertain autocentring,
+  driver faults and clipping keep amplification unavailable.
+- Allowlisted x64 import path only; existing mods preserved; session cleanup
+  and crash recovery. Running helper restores game values when Preflight exits
+  or its ini disappears. Without an ini it forwards Windows DirectInput.
+- Gain headroom first, then bounded force fields with a soft knee; game readback
+  retains original values. No wheel SDK, driver install or Pit House changes.
+- Software mocks, DLL forwarding/report probes, temporary-file deployment and
+  application UI checks. **Game capture, wheel feel, disconnects and Pit House
+  torque cap still require real hardware validation.**
+
 ## 0.3.0-beta — 2026-12-08
 
 - **Setup guide** on every game page and in the ⋯ menu: camera selection,
