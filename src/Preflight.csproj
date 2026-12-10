@@ -14,8 +14,8 @@
     <Prefer32Bit>false</Prefer32Bit>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <DebugType>embedded</DebugType>
-    <Version>0.6.0</Version>
-    <InformationalVersion>0.6.0-beta</InformationalVersion>
+    <Version>0.6.4</Version>
+    <InformationalVersion>0.6.4-beta</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Preflight</Product>
     <Company>DL Forge</Company>

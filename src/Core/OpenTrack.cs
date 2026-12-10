@@ -147,6 +147,29 @@ namespace Preflight.Core
             return d;
         }
 
+        // Remove only this game's known Preflight association; preserve custom profiles and other games.
+        internal static bool RemoveGameDetection(GameDef g, IDictionary<string, string> map)
+        {
+            bool changed = false;
+            foreach (var process in g.Processes)
+            {
+                var exe = process + ".exe";
+                if (map.TryGetValue(exe, out var profile) && (profile == ProfileName(g)
+                    || (g.Tracking == HeadTrack.CameraMod && profile == g.Name + ".ini")))
+                { map.Remove(exe); changed = true; }
+            }
+            return changed;
+        }
+
+        public static void DisableGameDetection(GameDef g)
+        {
+            var map = ReadDetection();
+            if (!RemoveGameDetection(g, map)) return;
+            WriteGlobal("executable-list", string.Concat(map.Select(kv => $"{RS}{kv.Key}{US}{kv.Value}")));
+            Log.Info($"Removed {g.Name}'s automatic OpenTrack association; other games and profiles were preserved.");
+            if (Running) Log.Warn("OpenTrack is already open and may cache game detection. Exit it normally before the next test; no app was restarted automatically.");
+        }
+
         /// <summary>Copies the camera/tracker part from the profile people already use, so the new one just works.</summary>
         private static string BaseProfileText(out string from)
         {

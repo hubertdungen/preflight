@@ -18,11 +18,11 @@ namespace Preflight
             var args = e.Args.Select(a => a.ToLowerInvariant()).ToList();
 
             // Command-line helpers (no window)
-            if (args.Contains("--self-test") || args.Contains("--selftest"))
+            if (args.Contains("--self-test") || args.Contains("--selftest") || args.Contains("--self-test-synthetic"))
             {
-                int i = Math.Max(args.IndexOf("--self-test"), args.IndexOf("--selftest"));
+                int i = Math.Max(args.IndexOf("--self-test-synthetic"), Math.Max(args.IndexOf("--self-test"), args.IndexOf("--selftest")));
                 var report = e.Args.Length > i + 1 ? e.Args[i + 1] : Path.Combine(Path.GetTempPath(), "preflight-selftest.txt");
-                Shutdown(SelfTest.Run(report));
+                Shutdown(SelfTest.Run(report, args.Contains("--self-test-synthetic")));
                 return;
             }
             if (args.Contains("--restore-displays"))

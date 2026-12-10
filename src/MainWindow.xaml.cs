@@ -30,6 +30,7 @@ namespace Preflight
             public bool? HidActive;
             public List<Controller> Controllers = new List<Controller>();
             public List<Device> Devices = new List<Device>();
+            public HyperXStatus HyperX = new HyperXStatus();
             public string Recovery;
             public bool RecoveryGameRunning;
             public Dictionary<string, GameFacts> Games = new Dictionary<string, GameFacts>();
@@ -72,6 +73,17 @@ namespace Preflight
             Loaded += OnLoaded;
             _poll.Tick += async (s, e) => await PollRunningAsync();
             App.ThemeChanged += OnThemeChanged;
+            OpenTrackHealth.Warning += OnOpenTrackHealthWarning;
+        }
+
+        private void OnOpenTrackHealthWarning(string text)
+        {
+            if (Dispatcher.HasShutdownStarted) return;
+            Dispatcher.BeginInvoke(new Action(() => SetBanner(new BannerVM
+            {
+                Key = "opentrack-health", Glyph = "\uE7BA", Text = text,
+                Color = Palette.Warn, Soft = Palette.Res("WarnSoft")
+            })));
         }
 
         // ================= startup =================
@@ -151,6 +163,7 @@ namespace Preflight
             f.HidInstalled = HidHide.Installed; f.HidActive = HidHide.Active;
             f.Controllers = HidHide.Controllers();
             try { f.Devices = Devices.Now(f.Controllers); } catch (Exception ex) { Log.Warn("Controllers: " + ex.Message); }
+            f.HyperX = HyperXHid.Scan();
             try { f.Recovery = Session.RecoveryMessage(out f.RecoveryGameRunning); } catch (Exception ex) { Log.Warn("Recovery check: " + ex.Message); }
             if (f.Recovery == null) ScreenHome.SaveFirstTime();
             Platforms.Forget();
@@ -232,6 +245,7 @@ namespace Preflight
                     Color = Palette.Info, Soft = Palette.Res("InfoSoft"), ActionLabel = "Get Steam", Action = new Command(() => Shell.Open("https://store.steampowered.com/about/")),
                 });
             else RemoveBanner("steam");
+            ApplyHyperXWarning(f);
 
             // ---- games ----
             foreach (var vm in _games)
@@ -368,19 +382,14 @@ namespace Preflight
 
             if (StickKeys.HasProfile(g))
             {
-                var skip = StickKeys.Defaults(g.Id).Skip;
-                var mappable = f.Devices.Where(d => (d.Group == PadGroup.Flight || d.Group == PadGroup.Panel)
-                                                    && (string.IsNullOrEmpty(skip) || !System.Text.RegularExpressions.Regex.IsMatch(d.Name ?? "", skip, System.Text.RegularExpressions.RegexOptions.IgnoreCase))).ToList();
-                var names = string.Join(", ", mappable.Select(d => d.Name).Distinct().Take(3));
-                const string what = "While the game is in front, the stick works as keys and mouse for the camera, winch and crane. Check that the keys match the game's Controls menu.";
-                if (Settings.Current.StickKeysOn(g))
-                    vm.Checks.Add((mappable.Count > 0 ? CheckVM.Ok($"Joystick → keys on: {names}") : CheckVM.Note("Joystick → keys is on, but no stick, throttle or button box is connected"))
-                        .More(what).With("Edit the key map", () => EditStickMap(g)));
-                else if (mappable.Count > 0)
-                    vm.Checks.Add(CheckVM.Note($"{names}: can work as keys in {g.Name}")
-                        .More($"{g.Name} doesn't read joysticks. Switch on Joystick → keys above. " + what));
+                var map = Json.ReadFile<StickProfile>(StickKeys.FileFor(g.Id));
+                var configured = CraneProfiles.Validate(map) == null;
+                var title = !configured ? "Joystick crane controls need setup" :
+                    "Joystick crane controls: " + map.DeviceName + (Settings.Current.StickKeysOn(g) ? " (on; starts paused)" : " (off)");
+                vm.Checks.Add(CheckVM.Note(title)
+                    .More("Choose one controller and match the game's crane keys. Starts paused: enter crane mode, press your arm/pause button, then centre the stick. Pause for menus. Digital keyboard controls; no camera mouse movement. Existing maps are backed up when you save.")
+                    .With("Configure crane controls…", () => ConfigureCrane(vm)));
             }
-
             if (g.Warning != null)
             {
                 (string title, string more)? gw = null;
@@ -529,6 +538,8 @@ namespace Preflight
                     IssueFixes.HasSavedLayout(g) ? "Saved: Preflight puts it back before every start. Saving again replaces it." : "Keeps your side-window layout and puts it back before every start.",
                     () => RunIssueFix(vm, "msfs-save-windows")));
             vm.Actions.Add(new ActionVM("\uE897", "Setup guide", "Step-by-step camera, PS Eye and game controls setup.", () => SetupGuideWindow.Show(this, g)));
+            if (CraneProfiles.Offered(g.Id))
+                vm.Actions.Add(new ActionVM("\uE713", "Joystick crane controls…", "Choose one controller, crane keys and an arm/pause button.", () => ConfigureCrane(vm)));
             vm.Actions.Add(new ActionVM("\uE713", "Controller profiles…", "Optional per-game profiles for your wheel, HOTAS and other controls.", () => DeviceProfilesWindow.Show(this, g)));
             if (g.Id == "assetto-corsa")
                 vm.Actions.Add(new ActionVM("\uE713", "Launcher…", "Optionally open Content Manager instead of the standard Assetto Corsa launcher.", () => AssettoLauncherWindow.Show(this)));
@@ -787,13 +798,52 @@ namespace Preflight
 
         // ================= head tracking & controllers =================
 
-        private void OnStickKeysToggled(GameVM vm, bool on)
+        private async void OnStickKeysToggled(GameVM vm, bool on)
         {
+            if (!on) await StopCraneReaderAsync(vm.Def.Id);
+            else if (CraneProfiles.Offered(vm.Def.Id) && CraneProfiles.Validate(Json.ReadFile<StickProfile>(StickKeys.FileFor(vm.Def.Id))) != null)
+            {
+                if (!await StopCraneReaderAsync(vm.Def.Id)) return;
+                if (!CraneSetupWindow.Show(this, vm.Def)) { vm.StickKeysOn = false; return; }
+            }
             if (_facts != null && _facts.Games.TryGetValue(vm.Def.Id, out var gf)) BuildGame(vm, gf, _facts);
-            // Switched on while the game already runs: start now instead of at the next launch.
-            if (on && vm.Def.IsRunning()) StickKeys.Start(vm.Def, s => Log.Info(s));
+            if (on && vm.StickKeysOn && vm.Def.IsRunning()) StickKeys.Start(vm.Def, s => Log.Info(s));
         }
 
+        private bool _configuringCrane;
+        private async Task<bool> StopCraneReaderAsync(string game)
+        {
+            var stopped = StickKeys.Stop(game);
+            if (await Task.WhenAny(stopped, Task.Delay(3000)) != stopped)
+            {
+                Log.Warn("Crane setup: controller reader did not stop in 3 seconds; no replacement reader started.");
+                Info("Joystick reader is not responding", "Close the game, then restart Preflight before configuring the joystick. Your saved map is unchanged. No second input sender was started.", DialogKind.Warning);
+                return false;
+            }
+            await stopped;
+            return true;
+        }
+
+        private async void ConfigureCrane(GameVM vm)
+        {
+            if (_configuringCrane) return;
+            _configuringCrane = true;
+            try
+            {
+                if (!await StopCraneReaderAsync(vm.Def.Id)) return;
+                bool saved = CraneSetupWindow.Show(this, vm.Def);
+                // Closing setup must not turn off a previously enabled mapper.
+                // Load the newly saved map, or resume the unchanged one after Cancel.
+                if (vm.StickKeysOn && vm.Def.IsRunning())
+                {
+                    StickKeys.Start(vm.Def, s => Log.Info(s));
+                    Log.Info(saved ? "Crane map saved and reader restarted for the running game; press the arm button in game."
+                        : "Crane setup cancelled; previous map resumed for the running game, initially paused.");
+                }
+                if (_facts != null && _facts.Games.TryGetValue(vm.Def.Id, out var gf)) BuildGame(vm, gf, _facts);
+            }
+            finally { _configuringCrane = false; }
+        }
         private void ConfigureRudder(GameVM vm)
         {
             // A running feeder owns its virtual device. Stop explicitly before reconfiguring.
@@ -817,15 +867,13 @@ namespace Preflight
             if (vm.Def.IsRunning()) { WheelForce.Stop(); WheelForce.Start(vm.Def, s => Log.Info(s), soon: true); }
         }
 
-        private static void EditStickMap(GameDef g)
-        {
-            StickKeys.Load(g);   // writes the starting map the first time
-            try { Process.Start(new ProcessStartInfo("notepad.exe", "\"" + StickKeys.FileFor(g.Id) + "\"") { UseShellExecute = true }); }
-            catch (Exception ex) { Log.Warn($"Could not open the key map: {ex.Message}"); }
-        }
-
         private void OnOpenTrackToggled(GameVM vm, bool on)
         {
+            if (!on)
+            {
+                try { OpenTrack.DisableGameDetection(vm.Def); }
+                catch (Exception ex) { Log.Warn("OpenTrack game-detection cleanup: " + ex.Message); }
+            }
             if (!on && SnowHeadTracking.Offered(vm.Def))
             {
                 try { SnowHeadTracking.Disable(vm.Def); }
@@ -889,7 +937,28 @@ namespace Preflight
             Wheels = f != null ? Wheels.Connected(f.Controllers) : new List<Wheel>(),
             HeadTracking = g.HeadTracking && Settings.Current.StartsOpenTrack(g),
             OpenTrackInstalled = f?.OtInstalled ?? false,
+            HyperX = f?.HyperX ?? new HyperXStatus(),
         };
+
+        private void ApplyHyperXWarning(Facts f)
+        {
+            var status = f.HyperX ?? new HyperXStatus();
+            bool show = status.Relevant && f.Games.TryGetValue("snowrunner", out var game) && game.Dir != null;
+            var key = "hyperx-snowrunner-" + status.Level;
+            foreach (var level in new[] { 1, 2, 3 }) if (!show || key != "hyperx-snowrunner-" + level) RemoveBanner("hyperx-snowrunner-" + level);
+            if (!show) return;
+            SetBanner(new BannerVM
+            {
+                Key = key, Glyph = "\uE7BA", Text = "SnowRunner: " + status.Notice,
+                Color = status.CloudIIIConnected ? Palette.Warn : Palette.Info,
+                Soft = Palette.Res(status.CloudIIIConnected ? "WarnSoft" : "InfoSoft"),
+                ActionLabel = "Known issue", Action = new Command(() =>
+                {
+                    var vm = _games.FirstOrDefault(g => g.Def.Id == "snowrunner");
+                    if (vm != null) ShowIssue(vm, KnownIssues.All.First(i => i.Title == HyperXHid.IssueTitle), IssueContextFor(vm.Def, f));
+                })
+            });
+        }
 
         private void BuildIssues(GameVM vm, Facts f)
         {
@@ -1380,6 +1449,10 @@ namespace Preflight
             LaunchStep.ClearValue(System.Windows.Controls.TextBlock.ForegroundProperty);
             LaunchStep.Foreground = Brushes.White;
             LaunchHint.Text = "";
+            var hyperX = _facts?.HyperX ?? new HyperXStatus();
+            LaunchHyperXPanel.Visibility = vm.Def.Id == "snowrunner" && hyperX.Relevant ? Visibility.Visible : Visibility.Collapsed;
+            LaunchHyperXText.Text = hyperX.Notice;
+            LaunchStartupNoticePanel.Visibility = vm.Def.Id == "snowrunner" ? Visibility.Visible : Visibility.Collapsed;
             LaunchProfilesText.Text = DeviceProfiles.Enabled(vm.Def) ? DeviceProfiles.Summary(vm.Def, DeviceProfiles.CurrentControllers()) : "";
             LaunchProfilesPanel.Visibility = DeviceProfiles.Enabled(vm.Def) ? Visibility.Visible : Visibility.Collapsed;
             LaunchStop.Visibility = Visibility.Visible;
@@ -1428,19 +1501,20 @@ namespace Preflight
             var prev = LaunchStep.Text;
             if (!string.IsNullOrEmpty(prev)) { _launchDone.Add(prev.TrimEnd('…', '.')); while (_launchDone.Count > 4) _launchDone.RemoveAt(0); }
             var lines = SendOffs[Genre(vm.Def)];
-            LaunchStep.Text = lines[Rng.Next(lines.Length)];
+            bool startupUnverified = vm.Def.Id == "snowrunner";
+            LaunchStep.Text = startupUnverified ? (stillRunning ? "SnowRunner process detected — loading not confirmed" : "SnowRunner launch requested — loading not confirmed") : lines[Rng.Next(lines.Length)];
             LaunchStep.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "Accent");
             LaunchStep.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(400)));
             LaunchBarMove.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, null);
             LaunchBar.Width = 380;
-            LaunchBar.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "Good");
+            LaunchBar.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, startupUnverified ? "Accent" : "Good");
             LaunchHint.Text = stillRunning
                 ? "Preflight puts your screens and settings back when you close the game."
                 : vm.Def.LaunchHint != null ? vm.Def.LaunchHint(vm.Def) : "";
             LaunchStop.Visibility = stillRunning ? Visibility.Visible : Visibility.Collapsed;
             // An unverified controller preset remains visible with an Open software action.
             // The game still launches; default/off profiles preserve the existing overlay timing.
-            if (DeviceProfiles.Enabled(vm.Def)) return;
+            if (DeviceProfiles.Enabled(vm.Def) || startupUnverified) return;
             await Task.Delay(TimeSpan.FromSeconds(3.5));
             if (_launchVm != vm) return;
             if (_launchMinimize && _busy) { _minimizedByUs = true; WindowState = WindowState.Minimized; }
@@ -1450,6 +1524,8 @@ namespace Preflight
         private void LaunchFinished(bool ok, string look, string result)
         {
             if (LaunchOverlay.Visibility != Visibility.Visible) return;
+            // A persistent launch notice must close when its already-detected game session finishes.
+            if (ok && _launchPlaying) { HideLaunch(); return; }
             if (ok) { _ = LaunchPlayingAsync(_launchVm, stillRunning: false); return; }
             _launchPlaying = true;
             LaunchBarMove.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, null);
@@ -1615,11 +1691,13 @@ namespace Preflight
             if (_facts == null || _refreshing) return;
             try
             {
-                var (hid, dev, active) = await Task.Run(() => { var h = HidHide.Controllers(); return (h, Devices.Now(h), HidHide.Active); });
+                var (hid, dev, active, hyperX) = await Task.Run(() => { var h = HidHide.Controllers(); return (h, Devices.Now(h), HidHide.Active, HyperXHid.Scan()); });
                 string Key(IEnumerable<Device> list) => string.Join("|", list.Select(d => d.Name + ":" + d.Kind));
-                if (Key(dev) == Key(_facts.Devices) && active == _facts.HidActive) return;
+                if (Key(dev) == Key(_facts.Devices) && active == _facts.HidActive && hyperX.Level == _facts.HyperX.Level
+                    && hyperX.DeviceScanSucceeded == _facts.HyperX.DeviceScanSucceeded) return;
                 var added = dev.Where(d => !_facts.Devices.Any(o => o.Name == d.Name && o.Kind == d.Kind)).ToList();
                 _facts.Controllers = hid; _facts.Devices = dev; _facts.HidActive = active;
+                _facts.HyperX = hyperX;
                 Log.Info("Controllers now: " + (dev.Count == 0 ? "none" : string.Join(", ", dev.Select(d => d.ToString()))));
                 ApplyFacts(_facts);
                 if (added.Count > 0) FlashChip();
@@ -1725,6 +1803,8 @@ namespace Preflight
 
         protected override void OnClosed(EventArgs e)
         {
+            try { StickKeys.Stop().Wait(250); } catch { }
+            OpenTrackHealth.Warning -= OnOpenTrackHealthWarning;
             RudderMix.Stop();
             App.ThemeChanged -= OnThemeChanged;
             _poll.Stop();

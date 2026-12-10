@@ -22,6 +22,10 @@ namespace Preflight.Core
         public const string Source = "https://github.com/itsloopyo/snowrunner-headtracking";
         public static string Record => Path.Combine(Paths.Root, "snowrunner-camera-install.json");
         public static bool Offered(GameDef g) => g?.Id == "snowrunner";
+        // A payload deliberately moved aside for troubleshooting must not be silently reinstalled.
+        public static bool ManuallyDisabled(string dir) => Directory.Exists(dir)
+            && (Directory.EnumerateFiles(dir, "SnowRunnerHeadTracking.asi.preflight-disabled-*", SearchOption.TopDirectoryOnly).Any()
+                || Directory.EnumerateFiles(dir, "dinput8.dll.preflight-disabled-*", SearchOption.TopDirectoryOnly).Any());
         public static bool Supported(string exe)
         {
             try
@@ -43,6 +47,7 @@ namespace Preflight.Core
         }
         public static SnowCameraInstall Deploy(string dir, string archive, string record)
         {
+            if (ManuallyDisabled(dir)) throw new InvalidOperationException("SnowRunner's camera module was disabled for troubleshooting. It was not reinstalled. Test the game without it before restoring the disabled files.");
             if (ForceGain.Hash(archive) != ArchiveHash) throw new InvalidDataException("Camera mod archive checksum does not match the reviewed release.");
             var old = Json.ReadFile<SnowCameraInstall>(record);
             var files = new Dictionary<string, string> { ["dinput8.dll"] = LoaderHash, ["SnowRunnerHeadTracking.asi"] = CameraHash };
@@ -104,7 +109,7 @@ namespace Preflight.Core
             if (!File.Exists(archive) || ForceGain.Hash(archive) != ArchiveHash)
                 Tools.DownloadToFile(new ReleaseInfo { Tag = "v0.3.4", AssetName = Path.GetFileName(archive), AssetUrl = Source + "/releases/download/v0.3.4/SnowRunnerHeadTracking-v0.3.4-installer.zip", Sha256 = ArchiveHash }, archive, say, ct).GetAwaiter().GetResult();
             Deploy(Path.GetDirectoryName(exe), archive, Record);
-            say("SnowRunner camera mod 0.3.4 ready: OpenTrack UDP 127.0.0.1:4242. Single player; injected camera and head-pose reception still need an in-game check. Triple-screen version.dll is separate; the dinput8 FFB amplifier cannot run alongside this loader.");
+            say("SnowRunner camera mod 0.3.4 files verified and installed: OpenTrack UDP 127.0.0.1:4242. Game startup and camera operation are not confirmed. Single player; triple-screen version.dll is separate; the dinput8 FFB amplifier cannot run alongside this loader.");
         }
     }
 }

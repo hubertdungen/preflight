@@ -18,6 +18,9 @@ namespace Preflight.Core
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern int SDL_SetHint([MarshalAs(UnmanagedType.LPStr)] string name, [MarshalAs(UnmanagedType.LPStr)] string value);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern int SDL_JoystickEventState(int state);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern int SDL_NumJoysticks();
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern IntPtr SDL_JoystickNameForIndex(int index);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern ushort SDL_JoystickGetDeviceVendor(int index);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern ushort SDL_JoystickGetDeviceProduct(int index);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern IntPtr SDL_JoystickOpen(int index);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern void SDL_JoystickClose(IntPtr joystick);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern IntPtr SDL_JoystickName(IntPtr joystick);
@@ -26,6 +29,10 @@ namespace Preflight.Core
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern ushort SDL_JoystickGetVendor(IntPtr joystick);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern ushort SDL_JoystickGetProduct(IntPtr joystick);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern int SDL_JoystickNumAxes(IntPtr joystick);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern int SDL_JoystickNumButtons(IntPtr joystick);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern int SDL_JoystickNumHats(IntPtr joystick);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern byte SDL_JoystickGetButton(IntPtr joystick, int button);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern byte SDL_JoystickGetHat(IntPtr joystick, int hat);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern int SDL_JoystickGetAttached(IntPtr joystick);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern short SDL_JoystickGetAxis(IntPtr joystick, int axis);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)] private static extern void SDL_JoystickUpdate();
@@ -65,8 +72,9 @@ namespace Preflight.Core
         {
             internal IntPtr Handle;
             public string Name, Kind, Key;
-            public int AxisCount;
+            public int AxisCount, ButtonCount, HatCount;
             public bool HasAxis(int axis) => axis >= 0 && axis < AxisCount;
+            public bool Attached { get { lock (Gate) return Handle != IntPtr.Zero && SDL_JoystickGetAttached(Handle) != 0; } }
             public StickInput Read()
             {
                 lock (Gate)
@@ -74,12 +82,25 @@ namespace Preflight.Core
                     if (Handle == IntPtr.Zero || SDL_JoystickGetAttached(Handle) == 0) return null;
                     SDL_JoystickUpdate(); var values = new double[AxisCount];
                     for (int i = 0; i < values.Length; i++) { short raw = SDL_JoystickGetAxis(Handle, i); values[i] = raw < 0 ? raw / 32768.0 : raw / 32767.0; }
-                    return new StickInput { Name = Name, Kind = Kind, Axes = values };
+                    uint buttons = 0;
+                    for (int i = 0; i < Math.Min(32, ButtonCount); i++) if (SDL_JoystickGetButton(Handle, i) != 0) buttons |= 1u << i;
+                    int hat = HatCount > 0 ? SDL_JoystickGetHat(Handle, 0) : 0;
+                    return new StickInput { Name = Name, Kind = Kind, Axes = values, Buttons = buttons, Pov = HatAngle(hat) };
                 }
             }
             public void Dispose() { lock (Gate) { if (Handle != IntPtr.Zero) { SDL_JoystickClose(Handle); Handle = IntPtr.Zero; } } }
         }
-        public static List<Device> Find()
+        internal static int HatAngle(int hat)
+        {
+            switch (hat) { case 1: return 0; case 3: return 4500; case 2: return 9000; case 6: return 13500;
+                case 4: return 18000; case 12: return 22500; case 8: return 27000; case 9: return 31500; default: return -1; }
+        }
+
+        internal static bool Eligible(PadKind kind, bool includePanels, bool excludeRudder) =>
+            kind == PadKind.FlightStick || kind == PadKind.Throttle || (kind == PadKind.Rudder && !excludeRudder)
+            || (includePanels && (kind == PadKind.FarmStick || kind == PadKind.ButtonBox));
+
+        public static List<Device> Find(bool includePanels = false, string onlyName = null, bool excludeRudder = false)
         {
             lock (Gate)
             {
@@ -88,6 +109,11 @@ namespace Preflight.Core
                 {
                     for (int i = 0; i < SDL_NumJoysticks(); i++)
                     {
+                        // Filter metadata BEFORE opening/acquiring a device. A crane never needs pedals or a wheel.
+                        var candidateName = Str(SDL_JoystickNameForIndex(i));
+                        var candidateKind = Devices.Classify($"VID_{SDL_JoystickGetDeviceVendor(i):X4}&PID_{SDL_JoystickGetDeviceProduct(i):X4}", candidateName);
+                        if (!Eligible(candidateKind, includePanels, excludeRudder)
+                            || (!string.IsNullOrEmpty(onlyName) && !string.Equals(candidateName, onlyName, StringComparison.OrdinalIgnoreCase))) continue;
                         var handle = SDL_JoystickOpen(i); if (handle == IntPtr.Zero) continue;
                         var device = new Device { Handle = handle };
                         try
@@ -99,10 +125,15 @@ namespace Preflight.Core
                                 case PadKind.Rudder: device.Kind = "rudder"; break;
                                 case PadKind.FlightStick: device.Kind = "stick"; break;
                                 case PadKind.Throttle: device.Kind = "throttle"; break;
+                                case PadKind.FarmStick: case PadKind.ButtonBox:
+                                    if (includePanels) { device.Kind = "panel"; break; }
+                                    device.Dispose(); continue;
                                 default: device.Dispose(); continue;
                             }
                             device.AxisCount = Math.Min(32, Math.Max(0, SDL_JoystickNumAxes(handle)));
-                            if (device.AxisCount == 0) { device.Dispose(); continue; }
+                            device.ButtonCount = Math.Max(0, SDL_JoystickNumButtons(handle));
+                            device.HatCount = Math.Max(0, SDL_JoystickNumHats(handle));
+                            if (device.AxisCount == 0 && (!includePanels || device.ButtonCount == 0)) { device.Dispose(); continue; }
                             var serial = Str(SDL_JoystickGetSerial(handle)); var path = Str(SDL_JoystickPath(handle));
                             device.Key = $"sdl2|{vendor:X4}:{product:X4}|{device.Name}|" + (serial.Length > 0 ? serial : path);
                             list.Add(device);

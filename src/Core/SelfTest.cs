@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 
 namespace Preflight.Core
 {
@@ -12,17 +13,19 @@ namespace Preflight.Core
     /// </summary>
     public static class SelfTest
     {
-        public static int Run(string reportPath)
+        public static int Run(string reportPath, bool syntheticOnly = false)
         {
             var sb = new StringBuilder(); int failed = 0;
             void Check(string name, Func<string> body)
             {
+                if (syntheticOnly && name.IndexOf("synthetic only", StringComparison.OrdinalIgnoreCase) < 0) return;
                 try { var note = body(); sb.AppendLine($"PASS  {name}{(string.IsNullOrEmpty(note) ? "" : "  — " + note)}"); }
                 catch (Exception ex) { failed++; sb.AppendLine($"FAIL  {name}  — {ex.GetType().Name}: {ex.Message}"); }
             }
             void Assert(bool ok, string msg) { if (!ok) throw new Exception(msg); }
 
             sb.AppendLine($"Preflight {AppInfo.Version} self-test, {DateTime.Now:yyyy-MM-dd HH:mm}");
+            if (syntheticOnly) sb.AppendLine("SYNTHETIC ONLY: no device enumeration, input injection, app launch, display or active-profile changes.");
 
             Check("monitor snapshot (read-only)", () =>
             {
@@ -344,6 +347,89 @@ namespace Preflight.Core
                 }
                 Assert(Output.Scan("Up").ext && !Output.Scan("W").ext && Output.Scan("LShift").scan == 0x2A && Output.Scan("1").scan == 0x02, "scan codes");
                 return $"ok; this PC: {Sticks.Find(null).Count} stick(s)/throttle(s)/rudder(s)/panel(s) readable";
+            });
+
+            Check("Crane input detection: held buttons, yaw, POV, ambiguity (synthetic only)", () =>
+            {
+                var existing = CraneProfiles.Create("snowrunner");
+                var original = Json.Write(existing);
+                var setup = CraneProfiles.SetupActions(existing);
+                Assert(setup.Count == existing.Binds.Count + 4 && Json.Write(existing) == original, "suggestions changed saved mapping");
+                Assert(setup.Single(b => b.Note == "Grab / release claw").Key == "Space"
+                    && setup.Single(b => b.Note == "Anchor / stabilisers").Key == "5"
+                    && setup.Single(b => b.Note == "Exit crane mode").Key == "Escape"
+                    && setup.Single(b => b.Note == "Hide / show crane controls").Key == "H", "grab crane HUD actions missing");
+                Assert(setup.Skip(existing.Binds.Count).All(b => b.Input == null), "new physical bindings assigned without user selection");
+                existing.Binds.Add(new StickBind { Note = "Grab / release claw", Input = "button 10", Key = "Space" });
+                Assert(CraneProfiles.SetupActions(existing).Count(b => b.Note == "Grab / release claw") == 1, "saved grab action duplicated");
+                Assert(CraneProfiles.SetupActions(CraneProfiles.Create("roadcraft")).Count == 10, "SnowRunner HUD keys leaked into RoadCraft");
+                Assert(!FlightInput.Eligible(PadKind.Rudder, true, true) && !FlightInput.Eligible(PadKind.Wheel, true, true)
+                    && FlightInput.Eligible(PadKind.FlightStick, true, true) && FlightInput.Eligible(PadKind.ButtonBox, true, true), "crane opens unrelated pedals/wheel");
+                Assert(FlightInput.Eligible(PadKind.Rudder, false, false) && !FlightInput.Eligible(PadKind.ButtonBox, false, false), "rudder mixer scope changed");
+                var s = new StickInput { Buttons = 1u << 7 };
+                var learner = new StickInputLearner(true);
+                Assert(learner.Observe(s) == null && learner.Observe(s) == null, "held button captured");
+                s.Buttons |= 1u << 11;
+                Assert(learner.Observe(s) == "button 12", "held unrelated button blocked learning");
+                learner = new StickInputLearner(); s.Buttons = 0; learner.Observe(s);
+                s.Axes[2] = -.9;
+                Assert(learner.Observe(s) == "z-", "yaw/third axis not captured");
+                learner = new StickInputLearner(); s.Axes[2] = 0; learner.Observe(s);
+                s.Axes[0] = .8; s.Axes[1] = .8;
+                Assert(learner.Observe(s) == null, "ambiguous diagonal captured");
+                s.Axes[1] = 0; Assert(learner.Observe(s) == "x+", "deliberate axis not captured");
+                learner = new StickInputLearner(); s.Axes[0] = 0; s.Pov = 4500; learner.Observe(s);
+                Assert(learner.Observe(s) == null, "held POV captured");
+                s.Pov = -1; learner.Observe(s); s.Pov = 27000;
+                Assert(learner.Observe(s) == "pov left", "POV edge not captured");
+                learner = new StickInputLearner(); s.Pov = -1; s.Axes[0] = -1; learner.Observe(s);
+                Assert(learner.Observe(s) == null, "uncentred slider captured immediately");
+                s.Axes[0] = 0; learner.Observe(s); s.Axes[0] = 1;
+                Assert(learner.Observe(s) == "x+", "axis did not become eligible after neutral");
+                Assert(FlightInput.HatAngle(3) == 4500 && FlightInput.HatAngle(0) == -1 && FlightInput.HatAngle(8) == 27000, "SDL POV decoding");
+                return "No real input sent; unrelated held buttons do not block learning.";
+            });
+
+            Check("Crane controls: paused start, neutral gate, focus/device loss (synthetic only)", () =>
+            {
+                var p = CraneProfiles.Create("snowrunner"); p.DeviceName = "Chosen stick";
+                Assert(CraneProfiles.Validate(p) == null, "valid configured crane map");
+                var e = new StickEngine(p);
+                var stick = new StickInput { Name = p.DeviceName, Kind = "stick" };
+                var other = new StickInput { Name = "Other stick", Kind = "stick", Buttons = 1 };
+                other.Axes[0] = 1;
+                var inputs = new[] { stick, other };
+                string Keys((List<StickEngine.KeyEvent> keys, int dx, int dy, int wheel) r)
+                {
+                    Assert(r.dx == 0 && r.dy == 0 && r.wheel == 0, "crane must not emit mouse movement");
+                    return string.Join(" ", r.keys.Select(k => (k.Down ? "+" : "-") + k.Key));
+                }
+                uint arm = 1u << 11;
+                stick.Buttons = arm;
+                Assert(Keys(e.Step(inputs, 0.01, true)) == "" && e.CraneState == "paused", "held arm on first focus does not arm");
+                stick.Buttons = 0; e.Step(inputs, 0.01, true);
+                stick.Axes[0] = 1; stick.Buttons = arm;
+                Assert(Keys(e.Step(inputs, 0.01, true)) == "" && e.CraneState == "centre the stick", "wait for neutral");
+                stick.Buttons = 0; stick.Axes[0] = 0;
+                Assert(Keys(e.Step(inputs, 0.01, true)) == "" && e.CraneState == "armed", "other stick ignored at neutral");
+                stick.Axes[0] = 1;
+                Assert(Keys(e.Step(inputs, 0.01, true)) == "+D", "chosen stick rotates crane");
+                Assert(Keys(e.Step(inputs, 0.01, false)) == "-D" && e.CraneState == "paused", "Alt-Tab releases/disarms");
+                stick.Axes[0] = 0; e.Step(inputs, 0.01, true);
+                stick.Buttons = arm; e.Step(inputs, 0.01, true);
+                stick.Buttons = 0; stick.Axes[0] = 1; e.Step(inputs, 0.01, true);
+                Assert(Keys(e.Step(new[] { other }, 0.01, true)) == "-D" && e.CraneState == "paused", "device loss releases/disarms");
+                stick.Axes[0] = 0; e.Step(inputs, 0.01, true);
+                stick.Buttons = arm; e.Step(inputs, 0.01, true);
+                stick.Buttons = 0; stick.Axes[0] = 1; e.Step(inputs, 0.01, true);
+                stick.Buttons = arm;
+                Assert(Keys(e.Step(inputs, 0.01, true)) == "-D" && e.CraneState == "paused", "pause button releases held key");
+                p.Binds[0].Mouse = "left";
+                Assert(CraneProfiles.Validate(p) != null, "reject mouse-bearing crane maps");
+                p.Binds[0].Mouse = null; p.Binds[0].Threshold = double.NaN;
+                Assert(CraneProfiles.Validate(p) != null, "reject nonfinite threshold");
+                Assert(CraneProfiles.Create("roadcraft").CraneMode && !CraneProfiles.Offered("euro-truck-simulator-2"), "gear feature is not prematurely enabled");
+                return "No real joystick read and no Windows input sent.";
             });
 
             Check("Wheel centring force: games, levels, arguments, helper runs (lists devices only)", () =>
@@ -678,6 +764,28 @@ namespace Preflight.Core
                 }
                 finally { Directory.Delete(dir, true); }
             });
+            Check("SnowRunner camera troubleshooting disable is respected", () =>
+            {
+                var dir = Path.Combine(Path.GetTempPath(), "preflight-camera-disabled-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir);
+                try
+                {
+                    Assert(!SnowHeadTracking.ManuallyDisabled(dir), "empty folder blocked");
+                    var disabled = Path.Combine(dir, "SnowRunnerHeadTracking.asi.preflight-disabled-test");
+                    File.WriteAllText(disabled, "preserved");
+                    Assert(SnowHeadTracking.ManuallyDisabled(dir), "disabled module not detected");
+                    bool refused = false;
+                    try { SnowHeadTracking.Deploy(dir, Path.Combine(dir, "not-downloaded.zip"), Path.Combine(dir, "record.json")); }
+                    catch (InvalidOperationException) { refused = true; }
+                    Assert(refused && File.ReadAllText(disabled) == "preserved", "disabled module was not preserved");
+                    Assert(!File.Exists(Path.Combine(dir, "record.json")) && !File.Exists(Path.Combine(dir, "dinput8.dll")), "deployment wrote files before refusing");
+                    File.Delete(disabled);
+                    File.WriteAllText(Path.Combine(dir, "dinput8.dll.preflight-disabled-test"), "preserved loader");
+                    Assert(SnowHeadTracking.ManuallyDisabled(dir), "disabled loader not detected");
+                    return "manual disable blocks reinstall before archive access or ownership/file writes; synthetic temporary files only";
+                }
+                finally { Directory.Delete(dir, true); }
+            });
             Check("Assetto Content Manager: optional launcher and existing installation", () =>
             {
                 var legacy = Json.Read<Settings>("{}"); Assert(!legacy.UseContentManager, "launcher unexpectedly enabled");
@@ -704,6 +812,106 @@ namespace Preflight.Core
                 }
                 finally { Directory.Delete(dir, true); }
                 return "catalogue, native TrackIR, controller profiles/backups and experimental window span; actual game/three-view rendering not tested";
+            });
+            Check("OpenTrack switch off removes only matching game detection (in memory)", () =>
+            {
+                var game = GameCatalog.Find("snowrunner");
+                var map = new Dictionary<string, string> { ["SnowRunner.exe"] = "SnowRunner - Camera mod.ini", ["acs.exe"] = "Assetto Corsa.ini" };
+                Assert(OpenTrack.RemoveGameDetection(game, map) && !map.ContainsKey("SnowRunner.exe") && map["acs.exe"] == "Assetto Corsa.ini", "other association lost or target retained");
+                Assert(!OpenTrack.RemoveGameDetection(game, map), "removing absent entry not idempotent");
+                map["SnowRunner.exe"] = "My custom camera.ini";
+                Assert(!OpenTrack.RemoveGameDetection(game, map) && map["SnowRunner.exe"] == "My custom camera.ini", "custom association overwritten");
+                map["SnowRunner.exe"] = "SnowRunner.ini";
+                Assert(OpenTrack.RemoveGameDetection(game, map), "legacy camera association retained");
+                return "target and legacy mapping removed; custom/other-game mappings preserved; no real registry or profile touched";
+            });
+            Check("OpenTrack post-game process diagnosis (synthetic only)", () =>
+            {
+                var start = new DateTime(2026, 12, 9, 20, 0, 0, DateTimeKind.Utc);
+                var parent = new OpenTrackHealth.ProcessState { Id = 1, Name = "opentrack.exe", Started = start };
+                var helper = new OpenTrackHealth.ProcessState { Id = 2, ParentId = 1, Name = "ps3eye-subprocess.exe", Started = start.AddSeconds(1) };
+                var healthy = new List<OpenTrackHealth.ProcessState> { parent, helper };
+                Assert(OpenTrackHealth.Diagnose(healthy).Count == 0, "live tracker/helper treated as a leak");
+                Assert(OpenTrackHealth.Diagnose(new List<OpenTrackHealth.ProcessState> { parent }).Count == 0, "idle OpenTrack treated as a leak");
+                Assert(OpenTrackHealth.Orphaned(helper, new List<OpenTrackHealth.ProcessState> { helper }), "missing parent missed");
+                var reused = new OpenTrackHealth.ProcessState { Id = 1, Name = "other.exe", Started = start.AddSeconds(2) };
+                Assert(OpenTrackHealth.Orphaned(helper, new List<OpenTrackHealth.ProcessState> { reused, helper }), "parent PID reuse missed");
+                reused.Started = start;
+                Assert(!OpenTrackHealth.Orphaned(helper, new List<OpenTrackHealth.ProcessState> { reused, helper }), "unrelated live parent incorrectly orphaned");
+                var unknown = new OpenTrackHealth.ProcessState { Id = 1, Name = "other.exe" };
+                Assert(!OpenTrackHealth.Orphaned(helper, new List<OpenTrackHealth.ProcessState> { unknown, helper }), "unknown timestamp treated as proof");
+                healthy.Add(new OpenTrackHealth.ProcessState { Id = 3, Name = "OPENTRACK.EXE", Started = start });
+                Assert(OpenTrackHealth.Diagnose(healthy).Count == 1, "duplicate tracker missed");
+                Assert(!OpenTrackHealth.Orphaned(parent, new List<OpenTrackHealth.ProcessState>()), "non-helper selected");
+                Assert(OpenTrackHealth.Diagnose(new List<OpenTrackHealth.ProcessState>()).Count == 0, "empty snapshot reported a leak");
+                return "live/idle tracker, live and missing parents, PID reuse, unknown timestamps and duplicates; no real process touched";
+            });
+            Check("HyperX advisory: evidence levels and game scope (synthetic only)", () =>
+            {
+                HyperXStatus Detect(string id, string name, params string[] software) => HyperXHid.Classify(
+                    id == null && name == null ? new HyperXHid.InventoryDevice[0] : new[] { new HyperXHid.InventoryDevice { Id = id, Name = name } }, software, true);
+                var none = Detect(null, null);
+                Assert(!none.Relevant && none.Level == 0, "no evidence produced a warning");
+                var known = Detect(@"hid\vid_03f0&pid_089d&mi_03&col04\instance", "Vendor HID");
+                Assert(known.CloudIIIConnected && known.Level == 3 && !known.SoftwareDetected, "known hardware requires software/name or was missed");
+                Assert(!Detect(@"USB\VID_03F0&PID_089D0\instance", null).Relevant, "partial PID matched another product");
+                var other = Detect(@"USB\VID_03F0&PID_1234\instance", "HyperX Other Headset");
+                Assert(other.Level == 2 && !other.CloudIIIConnected && other.Notice.Contains("does not establish"), "unknown model treated as confirmed affected");
+                var softwareOnly = Detect(null, null, "HyperX NGENUITY");
+                Assert(softwareOnly.Level == 1 && !softwareOnly.CloudIIIConnected && !softwareOnly.OtherHyperXConnected
+                    && softwareOnly.Notice.Contains("alone"), "software implies connected hardware or proven fault");
+                var failedScan = HyperXHid.Classify(null, new[] { "KingstonTechnologyCompany.NGENUITY_package" }, false);
+                Assert(!failedScan.DeviceScanSucceeded && failedScan.Level == 1 && !failedScan.CloudIIIConnected, "failed scan manufactured hardware evidence");
+                Assert(!Detect(null, null, "MOZA Pit House").Relevant, "unrelated software matched");
+                var context = new IssueContext { HyperX = known };
+                var issue = KnownIssues.For(GameCatalog.Find("snowrunner"), context).Single(i => i.Title == HyperXHid.IssueTitle);
+                Assert(KnownIssues.Relevant(issue, context), "issue hidden for matching setup");
+                Assert(!KnownIssues.Relevant(issue, new IssueContext()), "issue marked relevant without evidence");
+                Assert(!KnownIssues.For(GameCatalog.Find("assetto-corsa"), context).Any(i => i.Title == HyperXHid.IssueTitle), "SnowRunner evidence applied to unverified game");
+                return "exact hardware, unrelated PID/software, generic model, software-only, unknown scan and SnowRunner-only relevance; no real HID calls";
+            });
+            Check("stick mapper: stop releases held keys and replacements serialize (synthetic only)", () =>
+            {
+                var runner = new StickRunCoordinator();
+                var events = new System.Collections.Concurrent.ConcurrentQueue<string>();
+                using (var started = new ManualResetEventSlim())
+                using (var releasing = new ManualResetEventSlim())
+                using (var allowRelease = new ManualResetEventSlim())
+                using (var replacementStarted = new ManualResetEventSlim())
+                {
+                    try
+                    {
+                        var profile = new StickProfile();
+                        profile.Binds.Add(new StickBind { Device = "stick", Input = "button 1", Key = "LShift" });
+                        var engine = new StickEngine(profile);
+                        Assert(runner.Start("snowrunner", ct =>
+                        {
+                            foreach (var key in engine.Step(new[] { new StickInput { Kind = "stick", Buttons = 1 } }, 0.01, true).keys)
+                                events.Enqueue(key.Down ? "down" : "up");
+                            started.Set();
+                            try { ct.WaitHandle.WaitOne(); ct.ThrowIfCancellationRequested(); }
+                            finally
+                            {
+                                releasing.Set();
+                                allowRelease.Wait(1500);
+                                foreach (var key in engine.ReleaseAll()) events.Enqueue(key.Down ? "down" : "up");
+                            }
+                        }), "first run not started");
+                        Assert(started.Wait(1500), "first run did not start");
+                        Assert(!runner.Start("snowrunner", ct => events.Enqueue("duplicate")), "duplicate sender permitted");
+                        Assert(runner.Stop("other-game").IsCompleted && !releasing.IsSet, "unrelated game stopped the mapper");
+                        var stopped = runner.Stop("snowrunner");
+                        Assert(releasing.Wait(1500), "disable did not cancel the running owner");
+                        Assert(runner.Start("snowrunner", ct => { events.Enqueue("replacement"); replacementStarted.Set(); }), "restart refused after disable");
+                        Assert(!replacementStarted.Wait(30), "replacement emitted before the old owner released keys");
+                        allowRelease.Set();
+                        Assert(stopped.Wait(1500) && replacementStarted.Wait(1500), "stop/restart did not finish");
+                        Assert(runner.Stop().Wait(1500), "replacement did not stop");
+                        Assert(events.ToArray().SequenceEqual(new[] { "down", "up", "replacement" }), "held key not released exactly once before replacement");
+                    }
+                    finally { allowRelease.Set(); runner.Stop().Wait(2000); }
+                }
+                return "disable cancellation, synthetic Shift release, duplicate start refusal, per-game stop and ordered restart; no Windows input sent";
             });
             sb.AppendLine(failed == 0 ? "ALL PASSED" : $"{failed} FAILED");
             File.WriteAllText(reportPath, sb.ToString(), Encoding.UTF8);

@@ -102,6 +102,24 @@ antes de o jogo arrancar. O que pesa mais é o anti-aliasing: MSAA e
 supersampling crescem com a largura, e TAA ou FXAA são leves. Baixa-o primeiro,
 e depois as sombras e a distância de visão.
 
+## Joystick para gruas e braços mecânicos
+
+No SnowRunner e RoadCraft, a opção é individual por jogo e desligada por defeito.
+Em **Joystick crane controls…**, escolhe um comando e usa **Detect** junto de cada
+ação: prime um botão, move um eixo (incluindo torção/yaw) ou o POV. Clica no campo
+da tecla e prime a tecla usada no jogo. Também podes acrescentar ações próprias.
+
+As sugestões da garra do SnowRunner incluem agarrar/largar, estabilizadores e
+controlos do modo de grua; confirma as teclas no HUD da máquina. Ações novas não
+recebem um botão físico automaticamente. São comandos de teclado digitais,
+não uma emulação analógica de FarmStick.
+
+Podes editar com o jogo aberto: Guardar carrega o novo mapa e Cancelar retoma o
+anterior, mantendo a opção ativa se já estava ligada. O leitor retoma pausado:
+volta ao modo de grua do jogo, prime o botão de ativar/pausar escolhido e centra
+o manche. Sair da janela do jogo ou desligar o comando pausa e liberta as teclas.
+A seleção de mudanças por joystick permanece em investigação.
+
 ## Requisitos
 
 - Windows 10 ou 11, 64 bits. O .NET Framework 4.8 já vem com o Windows.
@@ -157,7 +175,14 @@ dotnet build -c Release
 bin\Release\Preflight.exe --self-test report.txt
 ```
 
-O self-test confirma as escritas e reposições de cada ficheiro de configuração
+Para verificar apenas os cinco testes simulados de grua, ciclo do mapper,
+OpenTrack e aviso HyperX, sem enumerar dispositivos nem enviar comandos:
+
+```powershell
+bin\Release\Preflight.exe --self-test-synthetic report-synthetic.txt
+```
+
+O self-test completo confirma as escritas e reposições de cada ficheiro de configuração
 e o catálogo de problemas conhecidos.
 
 ## Pesquisa

@@ -1,5 +1,104 @@
 # Changelog
 
+## 0.6.4-beta — 2026-12-10
+
+- Complete SnowRunner grab-crane setup with Anchor/stabilisers (5), claw grab/
+  release (Space), exit (Escape) and hide controls (H), confirmed from the user's
+  HUD. Suggestions remain physically unassigned until Detect; saved mappings
+  are preserved. Distinguish optional cable-winch actions from claw actions.
+- Add custom action rows, each with Detect and keyboard capture. Allow Escape
+  as a destination key when not cancelling a live detection session.
+- Cancel setup preserves the enabled preference and resumes the previous map;
+  Save restarts the reader with the new map when the game is already running.
+  Both resume paused, requiring explicit arm in-game; no game restart required.
+- Close the persistent launch overlay when its game session ends; distinguish
+  a launch request from an observed game process.
+- Build and all 54 automated checks pass. Real X56 capability/read checks passed;
+  final grab-crane actions and in-game Save/Cancel behaviour need user validation.
+
+## 0.6.3-beta — crane reader blocked after startup (2026-12-10)
+
+- Live non-invasive thread inspection located a blocked DirectInput acquire in
+  FlightInput.Find called by the periodic crane rescan (pedal PID B679).
+  Filter controller metadata before opening: the runtime opens only the chosen
+  joystick; setup excludes rudder devices. Retain attached handles, rescan only
+  when missing/disconnected instead of closing/reopening every three seconds.
+- Crane setup reports a blocked reader after three seconds rather than silently
+  awaiting it forever; no replacement sender starts over a blocked owner.
+- Build and 54 tests pass. Selected X56: 480 read-only samples over eight seconds,
+  retained handle, no input injected. Installed with existing mappings preserved.
+  User still needs to confirm arm/pause and crane actions in the game.
+
+## 0.6.2-beta — joystick capture (2026-12-10)
+
+- Fix real X56 crane input: WinMM reported zero axes/buttons on this PC despite
+  identifying the stick. Use the existing SDL2 backend for setup and runtime;
+  verified X56 reports 5 axes, 17 buttons and 1 POV. Stable device identity saved.
+- Detect per action: listen for one button, axis direction (including twist/yaw)
+  or POV direction. Ignore already held controls, reject ambiguous moves,
+  timeout after 20 seconds; cancel on Escape, focus/device loss or device change.
+- Capture destination keys by pressing them. Theme the key fields and bound the
+  dropdown height. Capturing never sends input to a game.
+- Build passes; all 54 automated checks pass. Installed locally with rollback
+  backup; physical capture and game/crane behaviour await the user's test.
+
+## 0.6.1-beta — local installation (2026-12-10)
+
+- Prepare optional crane setup for SnowRunner/RoadCraft: one selected controller,
+  editable digital key bindings, arm/pause learning, paused start, neutral gate
+  and focus/device-loss release. Preserve old maps with an explicit-save backup;
+  refuse legacy mouse-camera maps. Build and all 53 automated checks pass.
+  Installed executable verified by checksum; app responding. Crane setup UI
+  interaction and real-game behaviour await the user's tests.
+- Record ETS2 native axis/shifter feasibility; gearbox mapping remains research
+  after stable crane controls, with separate validation for each game.
+- Fix joystick-to-keys OFF while a game is running: cancel its sender and release
+  held keys instead of waiting for game exit. A replacement sender waits for old
+  key release, preventing duplicate worker ownership on rapid OFF/ON changes.
+  Also stop on cancelled/failed launch and Preflight exit. Log rejected input
+  batches without retries. Add a synthetic lifecycle/key-release test.
+- Document mixed native/emulated input, prompt flicker versus duplicate actions,
+  and the legacy SnowRunner camera/winch map's lack of dedicated crane controls.
+- Add a dismissible SnowRunner HyperX advisory and launch notice, with a matching
+  Known issues entry. Distinguish exact Cloud III USB identity, other HyperX
+  hardware and software-only evidence; never infer a connected/defective device
+  from NGENUITY alone. Refresh on device changes and repeat the passive check
+  at launch. No HID product-string queries, driver changes or launch blocking.
+- Keep launch notices scrollable on smaller windows. Synthetic advisory checks pass; live UI checks remain pending.
+  Installed locally after the user finished gaming; original executable backed up.
+- Document the authorized offline dump finding: main thread blocked in a HID
+  product-name query during DirectInput enumeration; the enumerated VID/PID maps
+  locally to HyperX Cloud III. Add the game's native device-list-refresh option
+  to the SnowRunner guide. Device-disconnect confirmation and mitigation tests
+  are pending; no driver/device is disabled automatically.
+- Document the observed SnowRunner recovery to the title screen after Windows
+  restart, the Cloud-restored-config false baseline, and staged reintroduction
+  of software/features. Include the diagnosis in SnowRunner's setup guide;
+  root cause and actual driving remain unconfirmed. No active-session changes.
+- Turning head tracking off removes that game's matching Preflight automatic
+  OpenTrack association. Preserve custom associations and all other games; warn
+  that an already-open OpenTrack may cache the old association. Do not silently
+  close/restart it. This change is source-only and still awaits build/live checks.
+- SnowRunner triple-screen preparation waits for a responsive window before
+  positioning. Window stabilization/watch skip unresponsive windows; an invalid
+  handle while a game closes is retried rather than reported as a positioning
+  failure. This is a startup-safety change, not a confirmed black-screen fix;
+  live rendering with and without PreflightSpan still needs comparison.
+- Refuse to reinstall a SnowRunner camera payload explicitly renamed
+  `.preflight-disabled-*` for troubleshooting. Matching hashes/build fingerprints
+  prove deployment compatibility checks, not successful game startup or camera motion.
+- SnowRunner launch screen keeps an explicit startup notice visible and reports
+  process detection rather than claiming loading/menu readiness. A prolonged
+  black screen is under investigation, not presented as normal loading or as a
+  proven consequence of any one optional feature. No automatic restart/timeout.
+- Check for duplicate OpenTrack instances and parentless PS Eye helpers after a
+  head-tracked game's actual executable exits, with a five-second teardown grace.
+  Warn in the log and a dismissible banner without activating the window.
+- A tracker staying open is normal, not proof of a camera leak. The check never
+  stops processes, opens the camera, edits profiles or changes displays/FFB.
+- Synthetic diagnosis coverage added; build and execution deferred while the
+  user's active-session restriction remains in force. Installed 0.6.0 is unchanged.
+
 ## 0.6.0-beta — 2026-12-09
 
 - **BeamNG.drive** catalogue entry, Steam launch, native TrackIR/OpenTrack,

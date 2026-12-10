@@ -17,6 +17,7 @@ namespace Preflight.Core
         public string[] LauncherNames;         // launcher process names (no time limit while one runs)
         public int IdleSeconds = 240;          // limit while neither launcher nor game runs
         public int LauncherGraceSeconds = 30;  // after a launcher closes without starting the game
+        public bool WaitForResponsiveWindow;   // a startup window alone does not mean it is safe to resize
     }
 
     /// <summary>Finds a game's window and keeps it on the requested rectangle through normal top-level window APIs.</summary>
@@ -89,7 +90,7 @@ namespace Preflight.Core
                 if (p != null)
                 {
                     var h = MainWindow(p.Id);
-                    if (h != IntPtr.Zero) return (p, h);
+                    if (h != IntPtr.Zero && (!o.WaitForResponsiveWindow || !Native.IsHungAppWindow(h))) return (p, h);
                 }
                 bool launcher = AnyRunning(o.LauncherNames);
                 if (launcher || p != null)
@@ -97,7 +98,9 @@ namespace Preflight.Core
                     sawLauncher |= launcher; launcherGone = null; deadline = DateTime.Now.AddSeconds(o.IdleSeconds);
                     if ((DateTime.Now - lastNote).TotalSeconds >= 30)
                     {
-                        status(p != null ? "Game is starting… waiting for its window." : "Launcher is open (updating or waiting for Play)… waiting for the game.");
+                        status(p != null ? (o.WaitForResponsiveWindow
+                            ? "Game process detected… waiting for a responsive window before resizing. Loading/menu readiness is not verified."
+                            : "Game is starting… waiting for its window.") : "Launcher is open (updating or waiting for Play)… waiting for the game.");
                         lastNote = DateTime.Now;
                     }
                 }
@@ -151,17 +154,20 @@ namespace Preflight.Core
                 if (p.HasExited) throw new InvalidOperationException("The game closed before its window settled.");
                 var h = MainWindow(p.Id);
                 if (h != IntPtr.Zero && h != hwnd) { status("The game recreated its window; following it."); hwnd = h; }
+                if (!Native.IsWindow(hwnd) || Native.IsHungAppWindow(hwnd)) { Thread.Sleep(750); continue; }
                 var r = GetRect(hwnd);
                 if (r != null && !r.Close(target, 2))
                 {
                     if (++corrections > maxCorrections) throw new InvalidOperationException($"The game kept resizing its window ({maxCorrections} corrections). Stopped to avoid a tug of war.");
-                    Place(hwnd, target, true);
+                    try { Place(hwnd, target, true); }
+                    catch (InvalidOperationException) when (!Native.IsWindow(hwnd) || p.HasExited) { continue; }
                     status($"Window placed at {target} (correction {corrections}).");
                 }
                 else if (r != null && frameFixes < 5 && HasFrame(hwnd))
                 {
                     // Right size, but with a title bar: take the frame off (a few times at most, never a tug of war).
-                    Place(hwnd, target, true);
+                    try { Place(hwnd, target, true); }
+                    catch (InvalidOperationException) when (!Native.IsWindow(hwnd) || p.HasExited) { continue; }
                     status(++frameFixes == 1 ? "Took the title bar off the game window." : $"Took the title bar off again ({frameFixes}).");
                 }
                 Thread.Sleep(750);
@@ -182,7 +188,7 @@ namespace Preflight.Core
                     var h = MainWindow(p.Id);
                     if (h != IntPtr.Zero) hwnd = h;
                     var r = GetRect(hwnd);
-                    if (r != null && r.Width > 300 && (!r.Close(target, 2) || HasFrame(hwnd)))
+                    if (r != null && !Native.IsHungAppWindow(hwnd) && r.Width > 300 && (!r.Close(target, 2) || HasFrame(hwnd)))
                     {
                         if (++consecutive <= 5) { try { Place(hwnd, target, true); status("Window drifted; put it back."); } catch { } }
                     }

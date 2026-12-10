@@ -423,9 +423,9 @@
 
                     <CheckBox Style="{StaticResource Switch}" Content="{Binding TrackingLabel}" IsChecked="{Binding OpenTrackAuto}" Margin="2,6,0,0" x:Name="OpenTrackBox"
                               Visibility="{Binding ShowOpenTrack, Converter={StaticResource Vis}}"/>
-                    <CheckBox Style="{StaticResource Switch}" Content="Joystick → keys: stick, throttle or button box for the camera, winch and crane (optional)" IsChecked="{Binding StickKeysOn}" Margin="2,6,0,0"
+                    <CheckBox Style="{StaticResource Switch}" Content="Joystick → crane / mechanical arms (optional)" IsChecked="{Binding StickKeysOn}" Margin="2,6,0,0"
                               Visibility="{Binding ShowStickKeys, Converter={StaticResource Vis}}"
-                              ToolTip="The game doesn't read joysticks. While it is in front, Preflight turns your stick into keys and mouse movement, from a key map you can edit. Nothing is sent to other windows."/>
+                              ToolTip="Choose one joystick and match crane keys in Configure crane controls. Starts paused: enter crane mode, arm and centre the stick. Pause before menus. Digital keys only; focus or device loss pauses it."/>
                     <CheckBox Style="{StaticResource Switch}" Content="Wheel centring force: a light spring and damping for driving with a wheel (optional)" IsChecked="{Binding WheelForceOn}" Margin="2,6,0,0"
                               Visibility="{Binding ShowWheelForce, Converter={StaticResource Vis}}"
                               ToolTip="The game sends your wheel no force of its own, so it can feel loose. While the game runs, Preflight holds a light centring spring and damping on a force-feedback wheel. If the game drives the force itself, Preflight steps aside."/>
@@ -592,6 +592,7 @@
                 </Rectangle.Fill>
             </Rectangle>
 
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Center">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="980" Margin="40">
                 <Image x:Name="LaunchLogo" MaxHeight="130" MaxWidth="540" Margin="0,0,0,26" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality">
                     <Image.Effect><DropShadowEffect BlurRadius="30" ShadowDepth="0" Opacity="0.7" Color="Black"/></Image.Effect>
@@ -620,6 +621,18 @@
                     </Border>
                 </Border>
                 <TextBlock x:Name="LaunchHint" Foreground="#CCFFFFFF" FontSize="14" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,16,0,0"/>
+                <Border x:Name="LaunchHyperXPanel" Visibility="Collapsed" BorderBrush="#887DD3FC" BorderThickness="1" Background="#CC101820" CornerRadius="12" Padding="16" Margin="0,16,0,0" MaxWidth="760">
+                    <StackPanel>
+                        <TextBlock Text="HYPERX · SNOWRUNNER" Foreground="#FF7DD3FC" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <TextBlock x:Name="LaunchHyperXText" Foreground="White" FontSize="13" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+                <Border x:Name="LaunchStartupNoticePanel" Visibility="Collapsed" BorderBrush="#887DD3FC" BorderThickness="1" Background="#CC101820" CornerRadius="12" Padding="16" Margin="0,16,0,0" MaxWidth="760">
+                    <StackPanel>
+                        <TextBlock Text="STARTUP UNDER INVESTIGATION" Foreground="#FF7DD3FC" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <TextBlock Foreground="White" FontSize="13" TextWrapping="Wrap" Text="A prolonged black screen or freeze is not an expected loading time. USB/HID device refresh is one documented cause of stalls; see Known issues and the setup guide. Process detection and window placement do not confirm that loading, the menu or driving is ready."/>
+                    </StackPanel>
+                </Border>
                 <Border x:Name="LaunchProfilesPanel" Visibility="Collapsed" BorderBrush="#557DD3FC" BorderThickness="1" Background="#CC101820" CornerRadius="12" Padding="18" Margin="0,16,0,0" MaxWidth="760">
                     <StackPanel>
                         <TextBlock Text="CONTROLLER PROFILES" Foreground="#FF7DD3FC" FontWeight="SemiBold" Margin="0,0,0,8"/>
@@ -637,6 +650,7 @@
                     <Button x:Name="LaunchHide" Style="{StaticResource OverlayButton}" Click="LaunchHide_Click" Content="Back to Preflight"/>
                 </StackPanel>
             </StackPanel>
+            </ScrollViewer>
         </Grid>
 
         <!-- dims the window while a Preflight dialog is open -->

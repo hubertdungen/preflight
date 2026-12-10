@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Preflight.Core
 {
@@ -33,6 +34,12 @@ namespace Preflight.Core
         public string Game { get; set; }
         public string About { get; set; }
         public string Skip { get; set; }                // devices the game reads itself (regex on the name): never mapped
+        public string Mode { get; set; }                // crane profiles start paused and never generate mouse look
+        public string DeviceName { get; set; }          // exact chosen device, not every stick in the system
+        public string DeviceKey { get; set; }           // SDL identity; stable across WinMM index changes
+        public string ArmButton { get; set; } = "button 12";
+        public string DeviceKind { get; set; } = "stick";
+        public bool CraneMode => string.Equals(Mode, "crane", StringComparison.OrdinalIgnoreCase);
         public List<StickBind> Binds { get; set; } = new List<StickBind>();
     }
 
@@ -56,6 +63,8 @@ namespace Preflight.Core
         private readonly double[] _wheelWait;
         private readonly Dictionary<string, int> _held = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private double _mx, _my;
+        private bool _armed, _waitingForNeutral, _armDown, _wasInFront;
+        public string CraneState => !_armed ? "paused" : _waitingForNeutral ? "centre the stick" : "armed";
 
         public StickEngine(StickProfile p) { _p = p; _on = new bool[p.Binds.Count]; _wheelWait = new double[p.Binds.Count]; }
 
@@ -64,7 +73,30 @@ namespace Preflight.Core
         {
             var keys = new List<KeyEvent>();
             int wheel = 0;
-            if (!gameInFront) { ReleaseAll(keys); _mx = _my = 0; return (keys, 0, 0, 0); }
+            if (!string.IsNullOrEmpty(_p.DeviceName)) inputs = inputs.Where(s => string.Equals(s.Name, _p.DeviceName, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (!gameInFront || (_p.CraneMode && inputs.Count == 0))
+            {
+                ReleaseAll(keys); _mx = _my = 0; _armed = _waitingForNeutral = _wasInFront = false;
+                return (keys, 0, 0, 0);
+            }
+            if (_p.CraneMode)
+            {
+                bool down = Value(new StickBind { Device = _p.DeviceKind, Input = _p.ArmButton }, inputs) > 0.5;
+                // A held button on focus return must be released/repressed, not treated as a fresh arm request.
+                if (!_wasInFront) { _armDown = down; _wasInFront = true; }
+                else if (down && !_armDown)
+                {
+                    _armed = !_armed; _waitingForNeutral = _armed;
+                    ReleaseAll(keys);
+                }
+                _armDown = down;
+                if (!_armed) { ReleaseAll(keys); return (keys, 0, 0, 0); }
+                if (_waitingForNeutral)
+                {
+                    if (_p.Binds.Any(b => Value(b, inputs) > 0.2)) return (keys, 0, 0, 0);
+                    _waitingForNeutral = false;
+                }
+            }
 
             for (int i = 0; i < _p.Binds.Count; i++)
             {
@@ -116,6 +148,7 @@ namespace Preflight.Core
             foreach (var k in _held.Keys.ToList()) keys.Add(new KeyEvent { Key = k, Down = false });
             _held.Clear();
             for (int i = 0; i < _on.Length; i++) _on[i] = false;
+            for (int i = 0; i < _wheelWait.Length; i++) _wheelWait[i] = 0;
         }
 
         // Two inputs can share a key: it goes up only when neither holds it.
@@ -141,7 +174,8 @@ namespace Preflight.Core
                 if (m.Success) { int n = int.Parse(m.Groups[1].Value); v = n >= 1 && n <= 32 && (s.Buttons & (1u << (n - 1))) != 0 ? 1 : 0; }
                 else if ((m = Regex.Match(input, @"^([xyzruv])\s*([+-])$")).Success)
                 {
-                    double a = s.Axes["xyzruv".IndexOf(m.Groups[1].Value[0])];
+                    int axisIndex = "xyzruv".IndexOf(m.Groups[1].Value[0]);
+                    double a = axisIndex < s.Axes.Length ? s.Axes[axisIndex] : 0;
                     v = m.Groups[2].Value == "+" ? a : -a;
                 }
                 else if ((m = Regex.Match(input, @"^pov\s*(up|right|down|left)$")).Success && s.Pov >= 0)
@@ -182,117 +216,94 @@ namespace Preflight.Core
             return p;
         }
 
-        // Starting points. Keys follow the games' default keyboard layouts as published; the file says to check them.
-        public static StickProfile Defaults(string gameId)
-        {
-            StickBind K(string input, string key, string note, string device = "stick") => new StickBind { Device = device, Input = input, Key = key, Note = note };
-            StickBind M(string input, string mouse, string note, double speed = 900) => new StickBind { Input = input, Mouse = mouse, Speed = speed, Note = note };
-            const string check = "Starting point: check each key against the game's Options > Controls and change Key here to match. " +
-                                 "Inputs: button 1-32, x+/x-, y+/y- (y- = pushed forward), r+/r- (twist), z, u, v, pov up/down/left/right. " +
-                                 "Device: stick, throttle, rudder, panel or any. Mouse: left, right, up, down, wheel up, wheel down.";
-            switch (gameId)
-            {
-                case "snowrunner":
-                    return new StickProfile
-                    {
-                        Game = "snowrunner",
-                        About = "SnowRunner: the stick looks around (mouse) and its buttons run the winch, diff lock, AWD and the rest. Drive with the wheel. " + check,
-                        Skip = "side ?panel|heavy equipment",   // the Logitech/Saitek side panel has its own preset in the game
-                        Binds =
-                        {
-                            M("x-", "left", "Look left"), M("x+", "right", "Look right"),
-                            M("y-", "up", "Look up"), M("y+", "down", "Look down"),
-                            M("pov up", "wheel up", "Zoom in"), M("pov down", "wheel down", "Zoom out"),
-                            K("button 1", "F", "Quick winch"),
-                            K("button 2", "Q", "Differential lock"),
-                            K("button 3", "E", "AWD"),
-                            K("button 4", "Space", "Handbrake"),
-                            K("button 5", "LShift", "Clutch / gearbox (hold)"),
-                            K("button 6", "M", "Map"),
-                            K("button 7", "L", "Headlights"),
-                            K("button 8", "G", "Horn"),
-                        },
-                    };
-                case "roadcraft":
-                    return new StickProfile
-                    {
-                        Game = "roadcraft",
-                        About = "RoadCraft: the stick runs the crane (move, rotate, raise, lower, winch). Drive with the wheel. " + check,
-                        Skip = "farm ?stick|simtask",           // the FarmStick works in the game itself since update 7.1
-                        Binds =
-                        {
-                            K("y-", "W", "Crane forward"), K("y+", "S", "Crane back"),
-                            K("x-", "A", "Crane left"), K("x+", "D", "Crane right"),
-                            K("r-", "Q", "Rotate the load left"), K("r+", "E", "Rotate the load right"),
-                            K("pov up", "R", "Raise"), K("pov down", "F", "Lower"),
-                            K("button 2", "T", "Winch up"),
-                            K("button 3", "G", "Winch down"),
-                            K("button 4", "Space", "Handbrake"),
-                        },
-                    };
-            }
-            return null;
-        }
+        // Existing maps are preserved until the user saves a replacement.
+        public static StickProfile Defaults(string gameId) => CraneProfiles.Offered(gameId) ? CraneProfiles.Create(gameId) : null;
 
         // ---------- running ----------
 
-        private static readonly object Gate = new object();
-        private static string _running;
+        private static readonly StickRunCoordinator Runner = new StickRunCoordinator();
 
         /// <summary>Starts mapping for the game in the background (waits for it to start; stops when it closes).</summary>
         public static void Start(GameDef g, Action<string> say)
         {
-            lock (Gate) { if (_running == g.Id) return; _running = g.Id; }
-            var t = new Thread(() =>
-            {
-                try { Run(g, say); }
-                catch (Exception ex) { Log.Warn($"Joystick → keys stopped: {ex.Message}"); }
-                finally { lock (Gate) { if (_running == g.Id) _running = null; } }
-            }) { IsBackground = true, Name = "Preflight stick keys" };
-            t.Start();
+            Runner.Start(g.Id, ct => Run(g, say, ct));
         }
 
-        private static void Run(GameDef g, Action<string> say)
+        public static Task Stop(string game = null) => Runner.Stop(game);
+
+        private static void Run(GameDef g, Action<string> say, CancellationToken ct)
         {
             var profile = Load(g);
             if (profile == null) return;
+            if (CraneProfiles.Offered(g.Id) && (CraneProfiles.Validate(profile) != null || profile.Binds.Any(b => Output.Scan(b.Key).scan == 0)))
+            {
+                say?.Invoke("Joystick controls need setup: choose Joystick crane controls in Preflight. Your previous map is preserved; no legacy camera/winch input was started.");
+                return;
+            }
             // wait up to 10 minutes for the game (launchers, updates)
             Process game = null;
             for (int i = 0; i < 600 && game == null; i++)
             {
+                ct.ThrowIfCancellationRequested();
                 game = g.Processes.SelectMany(Process.GetProcessesByName).FirstOrDefault();
-                if (game == null) Thread.Sleep(1000);
+                if (game == null && ct.WaitHandle.WaitOne(1000)) ct.ThrowIfCancellationRequested();
             }
             if (game == null) { Log.Info("Joystick → keys: the game did not start, so nothing was mapped."); return; }
 
             var engine = new StickEngine(profile);
-            var sticks = Sticks.Find(profile.Skip);
-            int connected = Sticks.ConnectedCount();
-            Report(sticks, profile, say);
+            var sticks = new List<FlightInput.Device>();
             var clock = Stopwatch.StartNew(); double last = 0, lastScan = 0;
+            string craneState = null;
             try
             {
+                sticks = CraneDevices(profile);
+                Report(sticks, profile, say);
                 while (!game.HasExited)
                 {
-                    Thread.Sleep(8);
+                    if (ct.WaitHandle.WaitOne(8)) break;
                     double now = clock.Elapsed.TotalSeconds;
                     if (now - lastScan > 3)
                     {
                         lastScan = now;
-                        int c = Sticks.ConnectedCount();
-                        if (c != connected) { connected = c; sticks = Sticks.Find(profile.Skip); Report(sticks, profile, say); }
+                        if (sticks.Count == 0 || sticks.Any(d => !d.Attached))
+                        {
+                            foreach (var device in sticks) device.Dispose();
+                            sticks = CraneDevices(profile);
+                        }
                     }
                     var inputs = sticks.Select(s => s.Read()).Where(s => s != null).ToList();
                     var (keys, dx, dy, wheel) = engine.Step(inputs, Math.Min(0.05, now - last), Output.InFront(game.Id));
+                    if (profile.CraneMode && craneState != engine.CraneState)
+                    {
+                        craneState = engine.CraneState;
+                        say?.Invoke("Joystick crane controls: " + craneState + ". Enter crane control in the game; " + profile.ArmButton + " arms/pauses. Pause before menus or rebinding.");
+                    }
                     last = now;
                     Output.Send(keys, dx, dy, wheel);
                 }
             }
-            finally { Output.Send(engine.ReleaseAll(), 0, 0, 0); Log.Info($"Joystick → keys stopped ({g.Name} closed)."); }
+            finally
+            {
+                Output.Send(engine.ReleaseAll(), 0, 0, 0);
+                foreach (var device in sticks) device.Dispose();
+                game.Dispose();
+                Log.Info($"Joystick → keys stopped ({g.Name}: " + (ct.IsCancellationRequested ? "disabled or cancelled" : "game closed") + "); held keys released.");
+            }
         }
 
-        private static void Report(List<Sticks.Device> sticks, StickProfile p, Action<string> say)
+        internal static List<FlightInput.Device> CraneDevices(StickProfile profile)
         {
+            var devices = FlightInput.Find(true, profile.DeviceName, excludeRudder: true);
+            foreach (var d in devices.ToList())
+                if (d.Kind == "rudder" || (!string.IsNullOrEmpty(profile.Skip) && Regex.IsMatch(d.Name, profile.Skip, RegexOptions.IgnoreCase))
+                    || (!string.IsNullOrEmpty(profile.DeviceKey) ? d.Key != profile.DeviceKey : !string.Equals(d.Name, profile.DeviceName, StringComparison.OrdinalIgnoreCase)))
+                { d.Dispose(); devices.Remove(d); }
+            return devices;
+        }
+
+        private static void Report(List<FlightInput.Device> sticks, StickProfile p, Action<string> say)
+        {
+            if (!string.IsNullOrEmpty(p.DeviceName)) sticks = sticks.Where(s => string.Equals(s.Name, p.DeviceName, StringComparison.OrdinalIgnoreCase)).ToList();
             if (sticks.Count == 0) { say?.Invoke("Joystick → keys is on, but Preflight sees no stick, throttle, rudder or button box to map (if HidHide hides it, allow Preflight in HidHide)."); return; }
             int used = p.Binds.Count(b => sticks.Any(s => string.Equals(b.Device, "any", StringComparison.OrdinalIgnoreCase) || string.Equals(b.Device, s.Kind, StringComparison.OrdinalIgnoreCase)));
             say?.Invoke($"Joystick → keys on: {string.Join(", ", sticks.Select(s => s.Name))} ({used} of {p.Binds.Count} bindings), only while the game is in front. Key map: {FileFor(p.Game)}");
@@ -417,8 +428,24 @@ namespace Preflight.Core
             }
             if (dx != 0 || dy != 0) list.Add(new INPUT { type = INPUT_MOUSE, u = new UNION { mi = new MOUSEINPUT { dx = dx, dy = dy, dwFlags = MOUSEEVENTF_MOVE } } });
             if (wheel != 0) list.Add(new INPUT { type = INPUT_MOUSE, u = new UNION { mi = new MOUSEINPUT { mouseData = unchecked((uint)(wheel * 120)), dwFlags = MOUSEEVENTF_WHEEL } } });
-            if (list.Count > 0) SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf(typeof(INPUT)));
+            if (list.Count > 0)
+            {
+                var accepted = SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf(typeof(INPUT)));
+                var error = Marshal.GetLastWin32Error();
+                if (accepted != list.Count)
+                {
+                    lock (SendWarningGate)
+                        if ((DateTime.UtcNow - LastSendWarning).TotalSeconds >= 10)
+                        {
+                            LastSendWarning = DateTime.UtcNow;
+                            Log.Warn($"Joystick → keys: Windows accepted {accepted}/{list.Count} input events (error {error}). Check whether game and Preflight have different elevation levels; no automatic retry was made.");
+                        }
+                }
+            }
         }
+
+        private static readonly object SendWarningGate = new object();
+        private static DateTime LastSendWarning = DateTime.MinValue;
 
         private static readonly Dictionary<string, (ushort, bool)> Cache = new Dictionary<string, (ushort, bool)>(StringComparer.OrdinalIgnoreCase);
 

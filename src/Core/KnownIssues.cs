@@ -21,6 +21,7 @@ namespace Preflight.Core
         public List<Wheel> Wheels = new List<Wheel>();
         public bool HeadTracking;          // Preflight starts OpenTrack for this game
         public bool OpenTrackInstalled;
+        public HyperXStatus HyperX = new HyperXStatus();
 
         public bool HasWheel => Wheels.Any(w => w.IsBase);
         public bool Brand(WheelBrand b) => Wheels.Any(w => w.IsBase && w.Brand == b);
@@ -99,6 +100,30 @@ namespace Preflight.Core
         public static readonly List<KnownIssue> All = new List<KnownIssue>
         {
             // ============================== SnowRunner ==============================
+            I("snowrunner", IssueFix.Steps, "Joystick emulation: duplicate actions and flickering input prompts")
+                .Hits("A physical joystick read by the game and simultaneously translated to keyboard/mouse")
+                .Now("Mixed native and emulated input can alternate prompts. Duplicate actions are a separate problem: one button may reach both an in-game binding and an emulated key. The legacy SnowRunner starter map is camera/winch shortcuts, not a dedicated crane profile.")
+                .Does("Preflight's mapper now stops and releases held keys when switched off. Replacements wait for the previous sender to finish. Rejected Windows input events are logged; no automatic input retry or device hiding is performed.")
+                .For(c => c.HasFlight || c.HasPanel)
+                .Do("Pause/disable joystick emulation before assigning controls in the game. With installed 0.6.0, close the game before switching it off: that version does not stop a sender already running.",
+                    "Assign each action through one input route: the physical joystick OR its emulated key. Clear only the conflicting joystick binding; keep the wheel and pedals available.",
+                    "Settings → HUD → Force Wheel Input Prompts can stabilize the displayed icons, but does not stop double input or change bindings.",
+                    "Crane mode and the gearbox selector need distinct mappings. Activate crane control in the game's function menu; the default camera/winch map does not provide crane-axis control. For keyboard/mouse, the gearbox selector uses the shift modifier plus mouse movement.")
+                .Link("MOZA: wheel/mouse interaction", "https://support.mozaracing.com/en/support/solutions/articles/70000656853-snowrunner")
+                .Link("SnowRunner: keyboard gearbox selector", "https://community.focus-entmt.com/focus-entertainment/snowrunner/ideas/343-mouse-cursor-re-centering-whenever-player-holds-lshift-to-change-gears"),
+
+            I("snowrunner", IssueFix.Steps, HyperXHid.IssueTitle)
+                .Hits("Observed with HyperX Cloud III USB (03F0:089D); other slow HID devices can trigger the same path. HyperX software alone is not proof.")
+                .Now("A local dump identified a blocked Cloud III HID name query during DirectInput enumeration. The user reported improvement with the USB headset disconnected; longer driving and the native workaround remain to be validated. Not a blanket defect claim for HyperX products.")
+                .Does("Preflight passively checks connected device metadata and HyperX/NGENUITY registrations, then shows a dismissible warning. It does not probe HID strings, disable devices, change drivers or edit the game's options.")
+                .For(c => c.HyperX != null && c.HyperX.Relevant, c => c.HyperX.CloudIIIConnected ? "HyperX Cloud III USB" : c.HyperX.OtherHyperXConnected ? "HyperX device (model not confirmed affected)" : "HyperX/NGENUITY software (device not confirmed)")
+                .Do("With the game closed, compare one launch without the suspected headset's USB connection. Keep other settings fixed; confirm menu and a stable drive, not only the title screen.",
+                    "In Settings → Game, test 'Disable updating the list of used devices' ON. Connect the controls you want before launching. The option reduces device-change scans; initial enumeration may still occur.",
+                    "Keep audio devices, drivers, firmware and wheel torque unchanged until the specific device is confirmed. A headset's audio interface and its HID controls are separate.",
+                    "Software detection alone is a precaution. It does not prove that NGENUITY, Pit House or any other app caused a hang.")
+                .Link("Developer: native device-refresh option", HyperXHid.PatchNotes)
+                .Link("Community: matching SnowRunner HID wait", "https://www.reddit.com/r/snowrunner/comments/1xmhck4/pc_fixed_snowrunner_freezes_for_3060_seconds/"),
+
             I("snowrunner", IssueFix.Steps, "The wheel grabs the mouse cursor (map, winch, truck menus)")
                 .Hits("MOZA R3, R5, R9, R12, Logitech G25 to G923, Thrustmaster T300RS and other wheels")
                 .Now("Still reported in January 2025; no update has fixed it.")
@@ -201,9 +226,9 @@ namespace Preflight.Core
             I("snowrunner", IssueFix.Fixes, "Flight stick, FarmStick or side panel can't be used next to the wheel")
                 .Hits("Joysticks, FarmStick, button boxes")
                 .Now("SnowRunner has no joystick axes; only the Logitech/Saitek side panel has a preset, and it clashes with some wheels.")
-                .Does("Joystick → keys (switch on the game page, optional) turns the stick into keys and mouse while SnowRunner is in front: look around, winch, diff lock, AWD and more, from a key map you can edit.")
+                .Does("Optional joystick crane controls select one device and map crane actions to editable keyboard keys. Starts paused; no camera mouse output. Enter crane mode in the game and use the arm/pause button.")
                 .For(c => c.HasFlight || c.HasPanel, c => c.Named(d => d.Group == PadGroup.Flight || d.Group == PadGroup.Panel))
-                .Do("Switch on Joystick → keys on SnowRunner's page; check the keys against the game's Controls menu (Edit the key map).",
+                .Do("Open Joystick crane controls on SnowRunner's page, choose the joystick and match the crane keys. Enable the optional switch, enter crane mode, arm and centre the stick. Pause for menus.",
                     "Or run the crane with a gamepad or the mouse and drive with the wheel.")
                 .Link("Steam: G920 + side panel", Steam("1465360", "0/5717866822617386366"))
                 .Link("Steam: joysticks", Steam("1465360", "0/3415433928538938428")),
@@ -235,9 +260,9 @@ namespace Preflight.Core
             I("roadcraft", IssueFix.Fixes, "Flight sticks only work through key mappers")
                 .Hits("T.16000M and other joysticks")
                 .Now("No joystick axes yet; the Thrustmaster FarmStick is supported since update 7.1 (June 2026).")
-                .Does("Joystick → keys (switch on the game page, optional) is a key mapper built in: the stick runs the crane (move, rotate, raise, lower, winch) while RoadCraft is in front.")
+                .Does("Optional joystick crane controls map one selected controller to digital crane keys. Starts paused and releases on focus/device loss; no analogue FarmStick emulation or mouse camera output.")
                 .For(c => c.HasFlight, c => c.Named(d => d.Group == PadGroup.Flight))
-                .Do("Switch on Joystick → keys on RoadCraft's page; check the keys against the game's Controls menu (Edit the key map). Switching devices can glitch.",
+                .Do("Configure Joystick crane controls on RoadCraft's page and match the machine's keys. Enter crane mode, arm and centre the stick. Prefer a supported native FarmStick profile when available.",
                     "A FarmStick works natively after update 7.1.")
                 .Link("Steam: T.16000 with JoyToKey", Steam("2104890", "0/600779350028080444"))
                 .Link("Patch 7.1 notes", "https://patchbot.io/games/roadcraft/articles/685-patch-71-vehicle-mod-editor"),

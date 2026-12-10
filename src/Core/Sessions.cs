@@ -36,6 +36,11 @@ namespace Preflight.Core
             bool completed = false;
             try
             {
+                if (g.Id == "snowrunner")
+                {
+                    var hyperX = HyperXHid.Scan();
+                    if (hyperX.Relevant) Say("HyperX notice: " + hyperX.Notice);
+                }
                 if (m.Kind != ModeKind.Bridge) DeviceProfiles.Prepare(g, Say);
                 if (Settings.Current.StartsOpenTrack(g)) StartHeadTracking(g, ct);
                 else if (SnowHeadTracking.Offered(g))
@@ -68,7 +73,11 @@ namespace Preflight.Core
             }
             finally
             {
-                if (!completed || ct.IsCancellationRequested) RudderMix.Stop();
+                if (!completed || ct.IsCancellationRequested)
+                {
+                    RudderMix.Stop();
+                    _ = StickKeys.Stop(g.Id);
+                }
                 if (prev != IntPtr.Zero) Native.SetThreadDpiAwarenessContext(prev);
             }
         }, CancellationToken.None);
@@ -83,6 +92,7 @@ namespace Preflight.Core
                 if (!OpenTrack.Installed) OpenTrack.Install(Say, ct).GetAwaiter().GetResult();
                 var note = OpenTrack.PrepareAndStart(g);
                 if (note != null) Say(note);
+                OpenTrackHealth.Watch(g, ct);
             }
             catch (OperationCanceledException ex) when (!ct.IsCancellationRequested) { Log.Warn($"Head tracking skipped: {ex.Message}"); }
             catch (Exception ex) when (!(ex is OperationCanceledException)) { Log.Warn($"Head tracking skipped: {ex.Message}"); }
@@ -250,7 +260,8 @@ namespace Preflight.Core
                 g.Launch();
                 if (g.LaunchHint != null) Say(g.LaunchHint(g));
 
-                var wait = new WaitOptions { ProcessNames = g.Processes, LauncherNames = g.Launchers, IdleSeconds = 300 };
+                var wait = new WaitOptions { ProcessNames = g.Processes, LauncherNames = g.Launchers, IdleSeconds = 300,
+                    WaitForResponsiveWindow = g.Id == "snowrunner" };
                 if (g.Processes.Length == 0) wait.Finder = () => WindowSpan.FindUnder(dir, g.Launchers);
                 for (int run = 0; ; run++)
                 {
@@ -263,7 +274,9 @@ namespace Preflight.Core
                             $"{plan.Target.Width}x{plan.Target.Height} back. If the picture looks stretched, go back to the launcher and press Drive again.");
                     Say($"Found {proc.ProcessName}. Spreading its window to {plan.Target}…");
                     hwnd = WindowSpan.Stabilize(proc, hwnd, plan.Target, 45, 25, ct, Say);
-                    Say($"{g.Name} spans {plan.Target.Width}x{plan.Target.Height}. Have a good one — everything goes back when you quit.");
+                    Say($"{g.Name} spans {plan.Target.Width}x{plan.Target.Height}. " + (g.Id == "snowrunner"
+                        ? "Window positioned; intro, loading and menu are not verified. A prolonged black screen is under investigation."
+                        : "Have a good one — everything goes back when you quit."));
                     var helperExe = SpanHook.ActiveExe;
                     var shown = proc;
                     if (helperExe != null) Task.Run(() => { try { SpanHook.WatchFps(helperExe, shown, g.Name, Say, ct); } catch (Exception ex) { Log.Warn("fps watch: " + ex.Message); } });
