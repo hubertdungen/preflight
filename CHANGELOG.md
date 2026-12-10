@@ -32,6 +32,10 @@
     servers check for modified game clients, so try it offline first.
   - Head tracking: through the community camera mod (OpenTrack UDP), which you
     install yourself. Not together with Triple screen.
+  - Known issue, with steps: steering that works one way only (can't turn
+    left, or 0% off-centre). The game takes the wheel's position when a
+    binding starts as its centre, so centre the wheel before Steering Right
+    and again before Steering Left. Confirmed on a MOZA R5.
   - Not yet tried in game.
 - **PreflightSpan helper:** now also hooks `CreateDXGIFactory2`, the way
   DirectX 12 games make their DXGI factory, so their mode list and monitor size

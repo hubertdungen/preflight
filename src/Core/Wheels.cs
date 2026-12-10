@@ -470,7 +470,8 @@ namespace Preflight.Core
                         ? $"{w.Name}: Wreckfest 2 has ready-made bindings for it, with force feedback."
                         : $"{w.Name}: force feedback works, but Wreckfest 2 has no ready-made bindings for it. Bind it by hand once; it ignores a wheel until something is bound.",
                 };
-                fit.Steps.Add("Settings › Controls: pick the wheel and bind steering, throttle, brake, clutch, handbrake and gears.");
+                fit.Steps.Add("Settings › Bindings: centre the wheel, select Steering Right and turn right until it takes. Centre it again before Steering Left, then turn left. The game takes the wheel's position when a binding starts as the centre: an off-centre wheel leaves one side dead.");
+                fit.Steps.Add("Then bind throttle, brake, clutch, handbrake and gears, and check Settings › Controller › Test steering: 0% straight ahead, -100% and 100% at full lock.");
                 fit.Steps.Add("Force feedback: FFB Gain and Main Force, then Dynamic Damping and Low Force Boost to taste. Content Update 5 put the gain back to 50%, so check it after big updates.");
                 fit.Steps.Add("Steering Lock, Dead Zone, Saturation and Sensitivity are in the same menu. Set the same rotation in the wheel software and the game.");
                 fit.Steps.Add("Bugbear advise 10 Nm or less on the base: the game's crash forces are strong and sudden.");
@@ -482,6 +483,7 @@ namespace Preflight.Core
             Problems =
             {
                 "MOZA bases often weren't seen as a steering wheel in 2025 (axes acting like the D-pad, swapped or copied). Content Update 8 fixed devices with more than 32 buttons, which may be the cause; if it still happens, see the MOZA step.",
+                "Steering works one way only (can't turn left, or 0% sits off-centre): the steering was bound with the wheel off-centre. Bind it again as in the first step (see Known issues).",
                 "Steam Cloud puts controllers.riub back from the cloud: turn it off before deleting the file.",
             },
         };

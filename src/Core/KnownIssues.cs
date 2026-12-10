@@ -292,6 +292,20 @@ namespace Preflight.Core
                 .Now("Fixed in update 2.0 (probably; not re-tested).")
                 .Link("Update 2.0 news", "https://traxion.gg/roadcrafts-2-0-update-adds-photo-mode-and-increased-steering-wheel-support/"),
 
+            // ============================== Wreckfest 2 ==============================
+            I("wreckfest-2", IssueFix.Steps, "Steering works one way only (can't turn left, or 0% sits off-centre)")
+                .Hits("Wheels the game has no ready-made bindings for: MOZA R3 to R21, Simagic and others. Seen here on a MOZA R5.")
+                .Now("Still the case with Content Update 10 (December 2026). The game takes the wheel's position at the moment a binding starts as its centre: if the wheel isn't straight then, one side stays dead or the middle is off.")
+                .Does("Preflight can't change the game's bindings (they are kept in a compressed file). The wheel guide for this game lists the same steps.")
+                .For(c => c.HasWheel, c => c.Named(d => d.Kind == PadKind.Wheel))
+                .Do("Settings › Bindings: pick your wheel. Centre the wheel and let go of it.",
+                    "Select Steering Right, then turn the wheel right until the binding takes.",
+                    "Centre the wheel again, select Steering Left, then turn left until it takes.",
+                    "Check in Settings › Controller › Test steering: 0% with the wheel straight, -100% and 100% at full lock.",
+                    "Still wrong: with the game closed and Steam Cloud off for it, delete controllers.riub in Documents\\My Games\\Wreckfest 2\\<your id>\\savegame, then bind again.")
+                .Link("Steam guide: wheel setup walkthrough", "https://steamcommunity.com/sharedfiles/filedetails/?id=3767900564")
+                .Link("Steam: steering starts off-centre after binding", Steam("1203190", "0/612037735236061346/")),
+
             // ============================== Euro Truck Simulator 2 / American Truck Simulator ==============================
             I("ets2,ats", IssueFix.Fixes, "Wheel, pedals or stalk move the mouse cursor")
                 .Hits("MOZA wheels and stalks, Logitech DFP, Thrustmaster TR150")
