@@ -325,10 +325,25 @@
                 </DockPanel>
                 <local:DlForgeMark x:Name="Forge" DockPanel.Dock="Bottom" HorizontalAlignment="Center" Margin="0,2,16,8"/>
                 <ListBox x:Name="Library" Background="Transparent" BorderThickness="0" ItemTemplate="{StaticResource Card}" ItemContainerStyle="{StaticResource CardItem}"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="Library_SelectionChanged" Padding="0,4,0,0" FocusVisualStyle="{x:Null}">
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" SelectionChanged="Library_SelectionChanged" Padding="0,4,0,0" FocusVisualStyle="{x:Null}">
                     <ListBox.ItemsPanel>
                         <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
                     </ListBox.ItemsPanel>
+                    <!-- shelves stack top to bottom; the cards of each shelf wrap -->
+                    <ListBox.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate>
+                                    <TextBlock Style="{StaticResource Section}" Margin="4,10,0,4">
+                                        <Run Text="{Binding Name, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding ItemCount, Mode=OneWay}"/>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                            <GroupStyle.Panel>
+                                <ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate>
+                            </GroupStyle.Panel>
+                        </GroupStyle>
+                    </ListBox.GroupStyle>
                 </ListBox>
             </DockPanel>
 

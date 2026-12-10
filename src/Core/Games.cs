@@ -89,6 +89,23 @@ namespace Preflight.Core
         private static List<GameDef> _all;
         public static List<GameDef> All => _all ?? (_all = Build());
         public static GameDef Find(string id) => All.FirstOrDefault(g => g.Id == id);
+
+        /// <summary>The library's shelves, in the order they are shown. Inside a shelf: installed first, then by name.</summary>
+        public static readonly string[] Shelves = { "FLIGHT", "SPACE", "CARS", "TRUCKS & OFF-ROAD", "OTHER" };
+
+        public static string Shelf(GameDef g)
+        {
+            switch (g?.Id)
+            {
+                case "dcs": case "msfs-2020": case "msfs-2024": case "war-thunder": return "FLIGHT";
+                case "elite-dangerous": case "spacebourne-2": case "star-citizen": case "x4": return "SPACE";
+                case "assetto-corsa": case "beamng-drive": case "dirt-rally-2": case "wreckfest": return "CARS";
+                case "ets2": case "ats": case "roadcraft": case "snowrunner": return "TRUCKS & OFF-ROAD";
+                default: return "OTHER";   // Arma 3, Shadows of Doubt and games added in games.json
+            }
+        }
+
+        public static int ShelfRank(GameDef g) => Array.IndexOf(Shelves, Shelf(g));
         public static void Reload() => _all = null;   // picks up games.json changes
 
         private static ModeDef Play(string label = "Play", string desc = "Start the game the normal way.") =>

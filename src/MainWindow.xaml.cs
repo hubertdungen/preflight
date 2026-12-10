@@ -97,7 +97,7 @@ namespace Preflight
             // The saved library filter; with nothing installed, Installed would show an empty library.
             if (Settings.Current.InstalledOnly && DemoGame == null && _games.Any(g => g.Installed)) FilterInstalled.IsChecked = true;
             var last = _games.FirstOrDefault(g => g.Def.Id == Settings.Current.LastGame && g.Installed)
-                       ?? _games.Where(g => g.Installed).OrderBy(g => g.Order).FirstOrDefault()
+                       ?? _view?.Cast<GameVM>().FirstOrDefault(g => g.Installed)
                        ?? _games.FirstOrDefault();
             Library.SelectedItem = last;
             _poll.Start();
@@ -126,8 +126,11 @@ namespace Preflight
             foreach (var g in GameCatalog.All)
                 _games.Add(new GameVM(g, i++) { OpenTrackToggled = OnOpenTrackToggled, StickKeysToggled = OnStickKeysToggled, WheelForceToggled = OnWheelForceToggled });
             _view = new ListCollectionView(_games);
+            // Shelves (Flight, Space, Cars, Trucks & off-road, Other); inside each, installed games first, then by name.
+            _view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(GameVM.Shelf)));
+            _view.SortDescriptions.Add(new SortDescription(nameof(GameVM.ShelfRank), ListSortDirection.Ascending));
             _view.SortDescriptions.Add(new SortDescription(nameof(GameVM.NotInstalled), ListSortDirection.Ascending));
-            _view.SortDescriptions.Add(new SortDescription(nameof(GameVM.Order), ListSortDirection.Ascending));
+            _view.SortDescriptions.Add(new SortDescription(nameof(GameVM.Name), ListSortDirection.Ascending));
             _view.Filter = o => FilterInstalled.IsChecked != true || ((GameVM)o).Installed;
             Library.ItemsSource = _view;
             if (selected != null) Library.SelectedItem = _games.FirstOrDefault(g => g.Def.Id == selected);

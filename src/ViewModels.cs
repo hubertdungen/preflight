@@ -160,6 +160,8 @@ namespace Preflight
         public GameDef Def { get; }
         public GameVM(GameDef d, int order) { Def = d; Order = order; }
         public int Order { get; }
+        public string Shelf => GameCatalog.Shelf(Def);
+        public int ShelfRank => GameCatalog.ShelfRank(Def);
         public string Name => Def.Name;
         public string Tagline => Def.Tagline;
         public string Notes => Def.Notes;
