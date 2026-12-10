@@ -368,7 +368,7 @@ namespace Preflight
             {
                 string how = g.Tracking == HeadTrack.TrackIR ? "The game reads TrackIR natively, so OpenTrack's freetrack output just works."
                            : g.Tracking == HeadTrack.Udp ? "The SB2 bridge receives OpenTrack on UDP port 4242."
-                           : g.Tracking == HeadTrack.CameraMod && !SnowHeadTracking.Offered(g) ? $"No head tracking of its own: install the community camera mod ({CarGames.CameraModUrl(g)}) and OpenTrack sends it your head on UDP 127.0.0.1:4242. Not tried here yet."
+                           : g.Tracking == HeadTrack.CameraMod && !SnowHeadTracking.Offered(g) ? $"No head tracking of its own. With head tracking on, Preflight installs the community camera mod ({CarGames.CameraModUrl(g)}, checked against the reviewed release) before the game starts, and OpenTrack sends it your head on UDP 127.0.0.1:4242. Switching it off takes the mod away. It moves the camera in a race only, and stays off on a game build it doesn't know. Works with Triple screen. Not tried here yet."
                            : g.Tracking == HeadTrack.CameraMod ? "Optional injected camera mod: OpenTrack UDP 127.0.0.1:4242, known Steam builds, single player. Shares dinput8.dll with the FFB amplifier: use one at a time. Camera movement must be verified in-game."
                            : "The game has no head tracking of its own: OpenTrack turns your head into mouse-look.";
                 if (!f.OtInstalled)
@@ -882,6 +882,11 @@ namespace Preflight
             {
                 try { SnowHeadTracking.Disable(vm.Def); }
                 catch (Exception ex) { Log.Warn("SnowRunner camera cleanup: " + ex.Message); }
+            }
+            if (!on && CameraMods.For(vm.Def) != null)
+            {
+                try { CameraMods.Disable(vm.Def); }
+                catch (Exception ex) { Log.Warn("Camera mod cleanup: " + ex.Message); }
             }
             if (on && _facts != null && !_facts.OtInstalled) InstallOpenTrack();
             else if (_facts != null && _facts.Games.TryGetValue(vm.Def.Id, out var gf)) BuildGame(vm, gf, _facts);

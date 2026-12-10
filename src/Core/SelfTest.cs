@@ -902,6 +902,43 @@ namespace Preflight.Core
                 var d = g.InstallDir();
                 return "ok; Wreckfest 2 here: " + (d == null ? "not installed" : File.Exists(Path.Combine(d, CarGames.Wreckfest2Exe)) ? "found" : "no Wreckfest2.exe");
             });
+            Check("Wreckfest camera mods: pinned install and removal, and the Triple screen helper beside their loader (temp folder)", () =>
+            {
+                var notes = new List<string>();
+                foreach (var spec in CameraMods.All)
+                {
+                    Assert(GameCatalog.Find(spec.GameId)?.Tracking == HeadTrack.CameraMod, spec.GameId + ": not a camera-mod game");
+                    var archive = Path.Combine(Paths.Downloads, spec.Archive);
+                    if (!File.Exists(archive)) { notes.Add(spec.GameId + ": archive not cached, skipped"); continue; }
+                    var dir = Path.Combine(Path.GetTempPath(), "preflight-wfcam-test-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+                    try
+                    {
+                        var record = Path.Combine(dir, "owned.json"); var loader = Path.Combine(dir, CameraMods.Loader); var asi = Path.Combine(dir, spec.Asi);
+                        File.WriteAllText(loader, "other mod"); bool refused = false;
+                        try { CameraMods.Deploy(spec, dir, archive, record); } catch (InvalidOperationException) { refused = true; }
+                        Assert(refused && File.ReadAllText(loader) == "other mod" && !File.Exists(asi) && !File.Exists(record), spec.GameId + ": another mod's version.dll overwritten");
+                        File.Delete(loader);
+
+                        var lease = CameraMods.Deploy(spec, dir, archive, record);
+                        Assert(CameraMods.IsLoader(loader) && ForceGain.Hash(asi) == spec.AsiHash && File.Exists(record), spec.GameId + ": install");
+
+                        File.WriteAllBytes(Path.Combine(dir, spec.Exe), new byte[] { 0x4D, 0x5A });
+                        var note = SpanHook.Install(dir, spec.Exe, new Rect(-2560, 0, 7680, 1440));
+                        Assert(CameraMods.IsLoader(loader) && SpanHook.IsOurs(Path.Combine(dir, SpanHook.AsiName)) && note.Contains("loader"), spec.GameId + ": helper not placed beside the loader");
+                        SpanHook.Remove(dir);
+                        Assert(!File.Exists(Path.Combine(dir, SpanHook.AsiName)) && !File.Exists(Path.Combine(dir, SpanHook.IniName)) && CameraMods.IsLoader(loader), spec.GameId + ": helper removal");
+
+                        Assert(CameraMods.Remove(spec, lease, record) && !File.Exists(loader) && !File.Exists(asi) && !File.Exists(record), spec.GameId + ": owned cleanup");
+
+                        lease = CameraMods.Deploy(spec, dir, archive, record); File.Delete(record);   // now as if installed by hand
+                        lease = CameraMods.Deploy(spec, dir, archive, record);
+                        Assert(lease.Files.Count == 0 && CameraMods.Remove(spec, lease, record) && File.Exists(loader) && File.Exists(asi), spec.GameId + ": a mod installed by hand was taken away");
+                        notes.Add(spec.GameId + " " + spec.Version + " ok");
+                    }
+                    finally { Directory.Delete(dir, true); }
+                }
+                return string.Join("; ", notes);
+            });
             Check("BeamNG catalogue and documented user-folder resolution", () =>
             {
                 var game = GameCatalog.Find("beamng-drive"); Assert(game != null && game.SteamAppId == 284160 && game.Tracking == HeadTrack.TrackIR && game.Wheel != null && game.Controls != null, "features missing");

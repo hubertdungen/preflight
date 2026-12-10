@@ -17,9 +17,8 @@
     (`version.dll`) makes it see one monitor as wide as the row. Pick that size
     and Windowed in the game once, and turn off Vignetting. It gives one wide
     view; the HUD stays in the middle.
-  - Head tracking: through the community camera mod (OpenTrack UDP), which you
-    install yourself. It also uses `version.dll`, so it can't run together with
-    Triple screen.
+  - Head tracking: through the community camera mod (OpenTrack UDP), which
+    Preflight installs when you switch head tracking on (see below).
   - No anti-cheat. Not yet tried in game.
 - **Wreckfest 2** joins the library (Steam, early access).
   - Wheels: native force feedback through DirectInput. The game has
@@ -30,13 +29,24 @@
     The game has a Triple Screen menu (three projections, HUD on the centre
     screen) that may show up at the row's width. Since Content Update 10 the
     servers check for modified game clients, so try it offline first.
-  - Head tracking: through the community camera mod (OpenTrack UDP), which you
-    install yourself. Not together with Triple screen.
+  - Head tracking: through the community camera mod (OpenTrack UDP), which
+    Preflight installs when you switch head tracking on (see below).
   - Known issue, with steps: steering that works one way only (can't turn
     left, or 0% off-centre). The game takes the wheel's position when a
     binding starts as its centre, so centre the wheel before Steering Right
     and again before Steering Left. Confirmed on a MOZA R5.
   - Not yet tried in game.
+- **Camera mods for Wreckfest and Wreckfest 2:** with head tracking switched on,
+  Preflight installs itsloopyo's camera mod (Wreckfest 0.2.0, Wreckfest 2
+  0.2.2) before the game starts: Ultimate ASI Loader as `version.dll` plus the
+  mod's `.asi`, each checked against the SHA-256 of the reviewed release.
+  Switching head tracking off takes away exactly the files Preflight put there.
+  A mod you installed by hand is left alone, and another mod's `version.dll`
+  stops the install. The mods follow your head in a race only and stay off on
+  a game build they don't know.
+- **Triple screen and head tracking together:** when that loader holds
+  `version.dll`, the PreflightSpan helper goes in as `PreflightSpan.asi` and
+  the loader starts it. Removed when you quit, as before. Not yet tried in game.
 - **PreflightSpan helper:** now also hooks `CreateDXGIFactory2`, the way
   DirectX 12 games make their DXGI factory, so their mode list and monitor size
   go through it too.

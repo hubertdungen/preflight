@@ -209,7 +209,7 @@ namespace Preflight.Core
             }
             catch (Exception ex)
             {
-                Note = ex.Message + " If that is the head-tracking mod, Triple screen and the mod can't run together.";
+                Note = ex.Message + " If it is a mod loader you put there, remove it, or let Preflight install the head-tracking mod instead (switch head tracking on): with that loader the helper goes in beside it.";
                 Log.Warn("PreflightSpan: " + ex.Message);
             }
         }

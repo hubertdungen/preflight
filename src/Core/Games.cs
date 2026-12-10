@@ -302,7 +302,7 @@ namespace Preflight.Core
                     Wide = new WreckfestSpan(),
                     Modes = { Play(), Triple(ModeKind.HubTriple, null, true,
                         "Wreckfest only offers the sizes Windows reports for one monitor, so Preflight puts its small helper (version.dll) next to the game for this session: the game sees one monitor as wide as your row. The first time, pick that size and Windowed in Options › Display, and turn off Vignetting in Options › Graphics, or the side screens go dark. One wide view (no angled side screens); the HUD stays in the middle. The helper is removed when you quit.", experimental: true) },
-                    Notes = "No anti-cheat. Head tracking needs the community camera mod (" + CarGames.WreckfestHeadTracking + "), which uses version.dll too: Triple screen and the mod can't run together. Untested in game.",
+                    Notes = "No anti-cheat. Head tracking: switch it on and Preflight installs the community camera mod (" + CarGames.WreckfestHeadTracking + ") from a checked release; the Triple screen helper then goes in through the mod's loader, so both work together. Untested in game.",
                 },
                 new GameDef
                 {
@@ -313,7 +313,7 @@ namespace Preflight.Core
                     Wide = new WreckfestSpan(CarGames.Wreckfest2Exe, WreckfestSpan.Wreckfest2FirstTime),
                     Modes = { Play(), Triple(ModeKind.HubTriple, null, true,
                         "Without Surround, Windows reports each monitor on its own, so Preflight puts its small helper (version.dll) next to Wreckfest2.exe for this session: the game sees one monitor as wide as your row. The first time, pick that size and Windowed in the main menu's settings. The game has a Triple Screen menu (three projections, HUD on the centre screen) that may show up at that width: if it does, fill in your monitors; if not, it's one wide view. The helper is removed when you quit. Content Update 10 made the servers check for modified game clients, and whether the helper counts is unknown: try it offline first.", experimental: true) },
-                    Notes = "Early access. No anti-cheat in the game itself; since Content Update 10 the servers check for modified clients. Head tracking needs the community camera mod (" + CarGames.Wreckfest2HeadTracking + "), which uses version.dll too: Triple screen and the mod can't run together. Untested in game.",
+                    Notes = "Early access. No anti-cheat in the game itself; since Content Update 10 the servers check for modified clients. Head tracking: switch it on and Preflight installs the community camera mod (" + CarGames.Wreckfest2HeadTracking + ") from a checked release; the Triple screen helper then goes in through the mod's loader, so both work together. Untested in game.",
                 },
                 new GameDef
                 {

@@ -48,6 +48,11 @@ namespace Preflight.Core
                     try { SnowHeadTracking.Disable(g); }
                     catch (Exception ex) { Say("Camera helper cleanup warning: " + ex.Message + " The game will still start."); }
                 }
+                else if (CameraMods.For(g) != null)
+                {
+                    try { CameraMods.Disable(g); }
+                    catch (Exception ex) { Say("Camera mod cleanup warning: " + ex.Message + " The game will still start."); }
+                }
                 if (m.Kind != ModeKind.Bridge && Settings.Current.StickKeysOn(g)) StickKeys.Start(g, Say);
                 if (m.Kind != ModeKind.Bridge && Settings.Current.WheelForceOn(g)) WheelForce.Start(g, Say);
                 if (m.Kind != ModeKind.Bridge) RudderMix.Start(g, Say);
@@ -89,6 +94,7 @@ namespace Preflight.Core
             try
             {
                 if (SnowHeadTracking.Offered(g)) SnowHeadTracking.Ensure(g, Say, ct);
+                if (CameraMods.For(g) != null) CameraMods.Ensure(g, Say, ct);
                 if (!OpenTrack.Installed) OpenTrack.Install(Say, ct).GetAwaiter().GetResult();
                 var note = OpenTrack.PrepareAndStart(g);
                 if (note != null) Say(note);

@@ -1,0 +1,132 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Threading;
+
+namespace Preflight.Core
+{
+    /// <summary>One reviewed release of a camera mod: Ultimate ASI Loader as version.dll, plus the mod's .asi.</summary>
+    public sealed class CameraModSpec
+    {
+        public string GameId, Name, Version, Repo, Exe, Archive, ArchiveHash, Asi, AsiHash;
+        public string Url => $"{Repo}/releases/download/v{Version}/{Archive}";
+        public string Record => Path.Combine(Paths.Root, GameId + "-camera-install.json");
+        public Dictionary<string, string> Files => new Dictionary<string, string> { [CameraMods.Loader] = CameraMods.LoaderHash, [Asi] = AsiHash };
+        public string Source(string file) => file == CameraMods.Loader ? CameraMods.LoaderSource : "plugins/" + Asi;
+    }
+
+    /// <summary>
+    /// Head tracking for Wreckfest and Wreckfest 2 through itsloopyo's community camera mods (MIT). Preflight installs a reviewed,
+    /// checksum-pinned release when the player switches head tracking on, and takes it away when they switch it off. The mods
+    /// check the game build themselves and stay dormant on one they don't recognise. Their loader is version.dll, the name
+    /// PreflightSpan uses too: in a Triple screen session the helper then goes in as PreflightSpan.asi, which that loader picks up.
+    /// </summary>
+    public static class CameraMods
+    {
+        public const string Loader = "version.dll";
+        public const string LoaderSource = "vendor/ultimate-asi-loader/dinput8.dll";
+        public const string LoaderHash = SnowHeadTracking.LoaderHash;   // the same Ultimate ASI Loader build in all three mods
+
+        public static readonly CameraModSpec[] All =
+        {
+            new CameraModSpec
+            {
+                GameId = "wreckfest", Name = "Wreckfest camera mod", Version = "0.2.0", Repo = CarGames.WreckfestHeadTracking, Exe = CarGames.WreckfestExe,
+                Archive = "WreckfestHeadTracking-v0.2.0-installer.zip", ArchiveHash = "a11b1e6be1055fb7879097be4889ce7e64d0fdafef182b363d80ff76a3071951",
+                Asi = "WreckfestHeadTracking.asi", AsiHash = "019c312092ce1b7ae15d7f28b8a82dc78534fdc519899464e5dbf70a246ef09f",
+            },
+            new CameraModSpec
+            {
+                GameId = "wreckfest-2", Name = "Wreckfest 2 camera mod", Version = "0.2.2", Repo = CarGames.Wreckfest2HeadTracking, Exe = CarGames.Wreckfest2Exe,
+                Archive = "Wreckfest2HeadTracking-v0.2.2-installer.zip", ArchiveHash = "483a5ec6fc7e0715ee4d953e18cf93495c08e493a817d6796ff51889177f0c12",
+                Asi = "Wreckfest2HeadTracking.asi", AsiHash = "75107f2ba984517b5d635c957bf78106be6565ac340c228120487436c7ddbde9",
+            },
+        };
+
+        public static CameraModSpec For(GameDef g) => All.FirstOrDefault(s => s.GameId == g?.Id);
+
+        /// <summary>True when the file is the Ultimate ASI Loader build these mods ship (so it loads .asi files from the game folder).</summary>
+        public static bool IsLoader(string path)
+        {
+            try { return File.Exists(path) && ForceGain.Hash(path) == LoaderHash; } catch { return false; }
+        }
+
+        public static SnowCameraInstall Deploy(CameraModSpec spec, string dir, string archive, string record)
+        {
+            if (ForceGain.Hash(archive) != spec.ArchiveHash) throw new InvalidDataException("Camera mod archive checksum does not match the reviewed release.");
+            var old = Json.ReadFile<SnowCameraInstall>(record);
+            var files = spec.Files;
+            foreach (var f in files)
+            {
+                var target = Path.Combine(dir, f.Key);
+                bool owned = old != null && string.Equals(old.Directory, Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase) && old.Files != null && old.Files.TryGetValue(f.Key, out var hash) && hash == f.Value;
+                // The same loader already there (the mod installed by hand) is fine: it is left as it is and not recorded as ours.
+                if (File.Exists(target) && !owned && !(f.Key == Loader && IsLoader(target)) && ForceGain.Hash(target) != f.Value)
+                    throw new InvalidOperationException($"Another mod uses {f.Key} in the game folder. Preflight left it alone, so the camera mod was not installed.");
+            }
+            var mine = files.Where(f => !File.Exists(Path.Combine(dir, f.Key)) || (old?.Files != null && old.Files.ContainsKey(f.Key))).ToDictionary(f => f.Key, f => f.Value);
+            var install = new SnowCameraInstall { Directory = Path.GetFullPath(dir), Files = mine };
+            Json.WriteFile(record, install);
+            try
+            {
+                using (var z = ZipFile.OpenRead(archive))
+                {
+                    foreach (var f in files)
+                    {
+                        var target = Path.Combine(dir, f.Key); if (File.Exists(target)) continue;
+                        var entry = z.GetEntry(spec.Source(f.Key));
+                        if (entry == null || entry.Length > 16 * 1024 * 1024) throw new InvalidDataException("Camera mod payload is missing or oversized.");
+                        var tmp = target + ".preflight-camera-tmp";
+                        try { entry.ExtractToFile(tmp, false); if (ForceGain.Hash(tmp) != f.Value) throw new InvalidDataException("Camera component checksum mismatch."); File.Move(tmp, target); }
+                        finally { if (File.Exists(tmp)) File.Delete(tmp); }
+                    }
+                }
+                return install;
+            }
+            catch { Remove(spec, install, record); throw; }
+        }
+
+        /// <summary>Deletes only the files Preflight put there and that are still exactly as it put them. True when all are gone.</summary>
+        public static bool Remove(CameraModSpec spec, SnowCameraInstall install, string record)
+        {
+            if (install?.Files == null) return true;
+            bool done = true;
+            foreach (var pair in spec.Files)
+            {
+                if (!install.Files.TryGetValue(pair.Key, out var hash)) continue;
+                if (hash != pair.Value) { done = false; continue; }
+                var file = Path.Combine(install.Directory, pair.Key);
+                try { if (File.Exists(file)) { if (ForceGain.Hash(file) != hash) { done = false; continue; } File.Delete(file); } }
+                catch { done = false; }
+            }
+            if (done && File.Exists(record)) File.Delete(record);
+            return done;
+        }
+
+        public static void Disable(GameDef g)
+        {
+            var spec = For(g); if (spec == null || g.IsRunning()) return;
+            var old = Json.ReadFile<SnowCameraInstall>(spec.Record); if (old == null) return;
+            var dir = g.InstallDir();
+            if (dir != null && string.Equals(old.Directory, Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase)) Remove(spec, old, spec.Record);
+        }
+
+        public static void Ensure(GameDef g, Action<string> say, CancellationToken ct)
+        {
+            var spec = For(g); if (spec == null) return;
+            if (g.IsRunning()) throw new InvalidOperationException($"Restart {g.Name} to switch the camera mod on.");
+            var dir = g.InstallDir();
+            if (dir == null || !File.Exists(Path.Combine(dir, spec.Exe))) throw new InvalidOperationException($"{spec.Exe} was not found, so the camera mod was not installed.");
+            // Preflight's own Triple screen helper, left behind by a session that didn't end cleanly: it is ours to take away.
+            if (SpanHook.IsOurs(Path.Combine(dir, Loader))) SpanHook.Remove(dir);
+            var archive = Path.Combine(Paths.Downloads, spec.Archive);
+            if (!File.Exists(archive) || ForceGain.Hash(archive) != spec.ArchiveHash)
+                Tools.DownloadToFile(new ReleaseInfo { Tag = "v" + spec.Version, AssetName = spec.Archive, AssetUrl = spec.Url, Sha256 = spec.ArchiveHash }, archive, say, ct).GetAwaiter().GetResult();
+            Deploy(spec, dir, archive, spec.Record);
+            say($"{spec.Name} {spec.Version} verified and in place: OpenTrack sends it your head on UDP 127.0.0.1:4242. It follows your head in a race only, " +
+                "and stays off on a game build it doesn't know (HeadTracking.log in the game folder says which).");
+        }
+    }
+}

@@ -18,24 +18,30 @@ namespace Preflight.Core
     {
         public const string DllName = "version.dll";
         public const string IniName = "preflight-span.ini";
+        /// <summary>The helper's name when the head-tracking mod's ASI loader already holds version.dll: that loader loads it.</summary>
+        public const string AsiName = "PreflightSpan.asi";
         private const string Marker = "PreflightSpan-DLForge-1";
 
         /// <summary>Copies the DLL and writes its settings. Returns a sentence for the user, or throws when it can't.</summary>
         public static string Install(string exeDir, string exeName, Rect span)
         {
             var dll = Path.Combine(exeDir, DllName);
-            if (File.Exists(dll) && !IsOurs(dll))
+            bool viaLoader = File.Exists(dll) && !IsOurs(dll) && CameraMods.IsLoader(dll);
+            if (File.Exists(dll) && !IsOurs(dll) && !viaLoader)
                 throw new InvalidOperationException($"Another mod already uses {DllName} in the game folder (often an ASI loader). " +
                                                     "Preflight left it alone, so the picture stays stretched.");
             DeleteOld(exeDir);
             var bytes = Embedded();
-            if (!File.Exists(dll) || !File.ReadAllBytes(dll).SequenceEqual(bytes)) File.WriteAllBytes(dll, bytes);
+            var target = viaLoader ? Path.Combine(exeDir, AsiName) : dll;
+            if (!File.Exists(target) || !File.ReadAllBytes(target).SequenceEqual(bytes)) File.WriteAllBytes(target, bytes);
             File.WriteAllText(Path.Combine(exeDir, IniName),
                 "; Written by Preflight for one Triple screen session; deleted when you quit.\r\n" +
                 $"[span]\r\nexe={exeName}\r\nx={span.X}\r\ny={span.Y}\r\nw={span.Width}\r\nh={span.Height}\r\n", Encoding.ASCII);
-            Log.Info($"PreflightSpan placed in {exeDir} for {exeName}: {span.Width}x{span.Height} at {span.X},{span.Y}.");
+            Log.Info($"PreflightSpan placed in {exeDir} as {Path.GetFileName(target)} for {exeName}: {span.Width}x{span.Height} at {span.X},{span.Y}.");
             ActiveExe = exeName;
-            return $"Helper in place: {exeName} will see one {span.Width}x{span.Height} monitor (removed when you quit).";
+            return viaLoader
+                ? $"Helper in place, loaded by the head-tracking mod's loader: {exeName} will see one {span.Width}x{span.Height} monitor (removed when you quit)."
+                : $"Helper in place: {exeName} will see one {span.Width}x{span.Height} monitor (removed when you quit).";
         }
 
         /// <summary>Takes both files away again. The ini goes first: without it the DLL does nothing even if it stays.</summary>
@@ -47,9 +53,15 @@ namespace Preflight.Core
             ActiveExe = null;
             if (exeDir == null) return;
             var ini = Path.Combine(exeDir, IniName);
-            var dll = Path.Combine(exeDir, DllName);
             try { if (File.Exists(ini)) File.Delete(ini); } catch (Exception ex) { Log.Warn($"Could not delete {ini}: {ex.Message}"); }
             DeleteOld(exeDir);
+            RemoveOurs(exeDir, AsiName);
+            RemoveOurs(exeDir, DllName);
+        }
+
+        private static void RemoveOurs(string exeDir, string name)
+        {
+            var dll = Path.Combine(exeDir, name);
             if (!File.Exists(dll) || !IsOurs(dll)) return;
             // Windows keeps the file locked for a few seconds while the game (or its crash reporter) is still closing.
             for (int i = 0; i < 15; i++)
@@ -60,7 +72,7 @@ namespace Preflight.Core
                 {
                     // Still in use: a file in use can be renamed, so the game folder gets its name back now and the
                     // renamed copy is deleted the next time Preflight runs a session for this game.
-                    try { File.Move(dll, Path.Combine(exeDir, DllName + OldSuffix)); Log.Info($"PreflightSpan was still in use; renamed, deleted next time ({ex.Message})."); }
+                    try { File.Move(dll, Path.Combine(exeDir, name + OldSuffix)); Log.Info($"PreflightSpan was still in use; renamed, deleted next time ({ex.Message})."); }
                     catch (Exception ex2) { Log.Warn($"Could not delete {dll} (it does nothing without its ini): {ex2.Message}"); }
                 }
             }
@@ -70,8 +82,11 @@ namespace Preflight.Core
 
         private static void DeleteOld(string exeDir)
         {
-            var old = Path.Combine(exeDir, DllName + OldSuffix);
-            try { if (File.Exists(old) && IsOurs(old)) File.Delete(old); } catch { }
+            foreach (var name in new[] { DllName, AsiName })
+            {
+                var old = Path.Combine(exeDir, name + OldSuffix);
+                try { if (File.Exists(old) && IsOurs(old)) File.Delete(old); } catch { }
+            }
         }
 
         private static readonly System.Text.RegularExpressions.Regex FpsLine = new System.Text.RegularExpressions.Regex(
