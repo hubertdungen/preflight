@@ -1,0 +1,249 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Preflight.Core
+{
+    /// <summary>
+    /// Racing games that give force feedback only to wheels on their own list (Wreckfest's customWheels.json, DiRT Rally
+    /// 2.0's device_defines.xml). Before each start Preflight adds the wheel bases connected now that are missing. It never
+    /// removes or changes an entry, and it keeps a copy of the file as it was before the first change.
+    /// </summary>
+    public static class WheelLists
+    {
+        public const string BackupSuffix = ".preflight-original";
+        private const string Tail = "-0000-0000-0000-504944564944}";   // DirectInput's "PIDVID" product GUID tail
+
+        public static (ushort vid, ushort pid)? Ids(string vidPid)
+        {
+            var m = Regex.Match(vidPid ?? "", @"VID_([0-9A-F]{4})&PID_([0-9A-F]{4})", RegexOptions.IgnoreCase);
+            if (!m.Success) return null;
+            return (Convert.ToUInt16(m.Groups[1].Value, 16), Convert.ToUInt16(m.Groups[2].Value, 16));
+        }
+
+        /// <summary>
+        /// DirectInput's product GUID: product id in the high word, vendor id in the low word. Wreckfest's DeviceOut prints
+        /// it without leading zeros ({4346E-0000-...} for a MOZA R5); DiRT's list uses eight digits ({0004346E-0000-...}).
+        /// </summary>
+        public static string ProductGuid(string vidPid, bool eightDigits)
+        {
+            var ids = Ids(vidPid);
+            if (ids == null) return null;
+            uint data1 = ((uint)ids.Value.pid << 16) | ids.Value.vid;
+            return "{" + data1.ToString(eightDigits ? "X8" : "X") + Tail;
+        }
+
+        /// <summary>The number a product GUID stands for, however many leading zeros it was written with (null = not one).</summary>
+        public static uint? Key(string guid)
+        {
+            var m = Regex.Match(guid ?? "", @"^\{?([0-9A-F]{1,8})-0000-0000-0000-504944564944\}?$", RegexOptions.IgnoreCase);
+            return m.Success ? Convert.ToUInt32(m.Groups[1].Value, 16) : (uint?)null;
+        }
+
+        /// <summary>Wheel bases a game may not know. Logitech, Thrustmaster and Fanatec bases are left to the game's own list.</summary>
+        public static List<Wheel> Candidates(IEnumerable<Wheel> wheels) =>
+            (wheels ?? Enumerable.Empty<Wheel>())
+            .Where(w => w.IsBase && Ids(w.VidPid) != null
+                        && w.Brand != WheelBrand.Logitech && w.Brand != WheelBrand.Thrustmaster && w.Brand != WheelBrand.Fanatec)
+            .GroupBy(w => w.VidPid.ToUpperInvariant()).Select(g => g.First()).ToList();
+
+        private static void Backup(string file)
+        {
+            var copy = file + BackupSuffix;
+            if (!File.Exists(copy)) File.Copy(file, copy);
+        }
+
+        private static string Newline(string text) => text.Contains("\r\n") ? "\r\n" : "\n";
+        private static string JsonText(string s) => (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+        private static string XmlText(string s) => System.Security.SecurityElement.Escape(s ?? "");
+
+        /// <summary>Wreckfest: adds the missing bases to customWheels.json. Returns the names added.</summary>
+        public static List<string> AddToWreckfest(string file, IEnumerable<Wheel> wheels)
+        {
+            var added = new List<string>();
+            var text = Files.ReadText(file, out var enc);
+            var open = Regex.Match(text, "\"customWheels\"\\s*:\\s*\\[");
+            if (!open.Success) throw new InvalidDataException("customWheels.json has no customWheels list.");
+            int close = FindClose(text, open.Index + open.Length - 1);
+            if (close < 0) throw new InvalidDataException("customWheels.json is not complete.");
+            var listed = new HashSet<uint>(Regex.Matches(text, "\"productGUID\"\\s*:\\s*\"([^\"]*)\"").Cast<Match>()
+                                                .Select(m => Key(m.Groups[1].Value)).Where(k => k != null).Select(k => k.Value));
+            var nl = Newline(text);
+            var entries = new List<string>();
+            foreach (var w in Candidates(wheels))
+            {
+                var guid = ProductGuid(w.VidPid, false);
+                if (!listed.Add(Key(guid).Value)) continue;
+                entries.Add(nl + "\t\t{" + nl +
+                            $"\t\t\t\"productName\": \"{JsonText(w.Name)}\",{nl}" +
+                            $"\t\t\t\"productGUID\": \"{guid}\",{nl}" +
+                            $"\t\t\t\"comment\": \"Added by Preflight so the game treats it as a wheel\"{nl}" +
+                            "\t\t}");
+                added.Add(w.Name);
+            }
+            if (added.Count == 0) return added;
+            // after the last entry (with a comma), or straight after "[" when the list is empty
+            int start = open.Index + open.Length;
+            int last = text.LastIndexOf('}', close);
+            bool empty = last < start;
+            int at = empty ? start : last + 1;
+            Backup(file);
+            Files.WriteAtomic(file, text.Insert(at, (empty ? "" : ",") + string.Join(",", entries)), enc);
+            return added;
+        }
+
+        // the "]" that closes the "[" at index open (strings and nesting counted)
+        private static int FindClose(string text, int open)
+        {
+            int depth = 0; bool str = false;
+            for (int i = open; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (str) { if (c == '\\') i++; else if (c == '"') str = false; continue; }
+                if (c == '"') str = true;
+                else if (c == '[' || c == '{') depth++;
+                else if ((c == ']' || c == '}') && --depth == 0) return c == ']' ? i : -1;
+            }
+            return -1;
+        }
+
+        /// <summary>DiRT Rally 2.0: adds the missing bases to device_defines.xml (inside device_list). Returns the names added.</summary>
+        public static List<string> AddToDirtRally2(string file, IEnumerable<Wheel> wheels)
+        {
+            var added = new List<string>();
+            var text = Files.ReadText(file, out var enc);
+            int end = text.IndexOf("</device_list>", StringComparison.OrdinalIgnoreCase);
+            if (end < 0) throw new InvalidDataException("device_defines.xml has no device_list.");
+            var listed = new HashSet<uint>(Regex.Matches(text, "\\bid\\s*=\\s*\"([^\"]*)\"").Cast<Match>()
+                                                .Select(m => Key(m.Groups[1].Value)).Where(k => k != null).Select(k => k.Value));
+            var nl = Newline(text);
+            var sb = new StringBuilder();
+            foreach (var w in Candidates(wheels))
+            {
+                var guid = ProductGuid(w.VidPid, true);
+                if (!listed.Add(Key(guid).Value)) continue;
+                var ids = Ids(w.VidPid).Value;
+                // MOZA's own guide names its wheels moza_wheel; other makers get a neutral name of their own.
+                var name = w.Brand == WheelBrand.Moza ? "moza_wheel" : $"wheel_{ids.vid:x4}_{ids.pid:x4}";
+                sb.Append($"\t\t<!-- {XmlText(w.Name)}: added by Preflight -->{nl}" +
+                          $"\t\t<device name=\"{name}\" type=\"wheel\" official=\"false\" priority=\"100\" id=\"{guid}\" />{nl}");
+                added.Add(w.Name);
+            }
+            if (added.Count == 0) return added;
+            // at the start of the line that holds </device_list>
+            int lineStart = text.LastIndexOf('\n', end) + 1;
+            Backup(file);
+            Files.WriteAtomic(file, text.Insert(lineStart, sb.ToString()), enc);
+            return added;
+        }
+    }
+
+    public static class CarGames
+    {
+        public const string WreckfestExe = "Wreckfest_x64.exe";
+        public const string WreckfestHeadTracking = "https://github.com/itsloopyo/wreckfest-headtracking";
+        public const string Wreckfest2HeadTracking = "https://github.com/itsloopyo/wreckfest-2-headtracking";
+
+        /// <summary>The community camera mod that gives a game head tracking (installed by the player), or null.</summary>
+        public static string CameraModUrl(GameDef g) => g?.Id == "wreckfest" ? WreckfestHeadTracking : g?.Id == "wreckfest-2" ? Wreckfest2HeadTracking : null;
+
+        /// <summary>Before every start: Wreckfest only gives force feedback to bases it knows.</summary>
+        public static void WreckfestBeforePlay(GameDef g, Action<string> say)
+        {
+            var dir = g.InstallDir();
+            var file = dir == null ? null : Path.Combine(dir, "customWheels.json");
+            if (file == null || !File.Exists(file)) return;
+            var added = WheelLists.AddToWreckfest(file, Wheels.Connected(HidHide.Controllers()));
+            if (added.Count > 0) say($"customWheels.json: added {string.Join(", ", added)}, so Wreckfest treats it as a wheel with force feedback.");
+        }
+
+        public static string DirtDeviceDefines(string installDir) => Path.Combine(installDir, "input", "devices", "device_defines.xml");
+
+        /// <summary>Before every start: DiRT Rally 2.0 gives a wheel that isn't on its list no force feedback.</summary>
+        public static void DirtRally2BeforePlay(GameDef g, Action<string> say)
+        {
+            var dir = g.InstallDir();
+            var file = dir == null ? null : DirtDeviceDefines(dir);
+            if (file == null || !File.Exists(file)) return;
+            var added = WheelLists.AddToDirtRally2(file, Wheels.Connected(HidHide.Controllers()));
+            if (added.Count > 0) say($"device_defines.xml: added {string.Join(", ", added)}, so DiRT Rally 2.0 gives it force feedback.");
+        }
+    }
+
+    /// <summary>
+    /// Wreckfest keeps its settings in a binary file and only offers the sizes Windows reports for a monitor. For a Triple
+    /// screen session Preflight writes nothing there: the PreflightSpan helper makes Wreckfest_x64.exe see one monitor as
+    /// wide as the row, the player picks that size (Windowed) in the game once, and Preflight spreads the window.
+    /// </summary>
+    public sealed class WreckfestSpan : ConfigAdapter
+    {
+        public override string Describe => CarGames.WreckfestExe;
+        public override string MissingHint => "Wreckfest_x64.exe was not found in the game folder.";
+        public override string FindFile(GameDef g)
+        {
+            var dir = TestExeDir ?? g?.InstallDir();
+            var exe = dir == null ? null : Path.Combine(dir, CarGames.WreckfestExe);
+            return exe != null && File.Exists(exe) ? exe : null;
+        }
+        protected override IEnumerable<(string key, string value)> WideValues(Rect target) => Enumerable.Empty<(string, string)>();
+        protected override Regex KeyPattern(string key) => new Regex("(?!)");
+        protected override string Format(string key, string value) => "";
+        protected override string Insert(string text, string key, string value) => text;
+
+        protected override void Prepare(string file, Rect target)
+        {
+            try
+            {
+                Note = SpanHook.Install(Path.GetDirectoryName(file), CarGames.WreckfestExe, target) +
+                       $" The first time, pick {target.Width}x{target.Height} and Windowed in Options › Display, and turn off Vignetting in Options › Graphics, or the side screens go dark.";
+            }
+            catch (Exception ex)
+            {
+                Note = ex.Message + " If that is the head-tracking mod, Triple screen and the mod can't run together.";
+                Log.Warn("PreflightSpan: " + ex.Message);
+            }
+        }
+        public override void Unprepare(string file) => SpanHook.Remove(file == null ? null : Path.GetDirectoryName(file));
+
+        /// <summary>Self-test only: a temporary folder standing in for the game folder.</summary>
+        public string TestExeDir;
+    }
+
+    /// <summary>
+    /// DiRT Rally 2.0: Documents\My Games\DiRT Rally 2.0\hardwaresettings\hardware_settings_config.xml. Windowed at the row's
+    /// size, and eyefinity force="3x1" so the HUD and rev counter stay on the centre screen (a player's fix, Feb 2021).
+    /// </summary>
+    public sealed class DirtRally2HardwareXml : ConfigAdapter
+    {
+        public static string DefaultFile => Path.Combine(Paths.Documents, "My Games", "DiRT Rally 2.0", "hardwaresettings", "hardware_settings_config.xml");
+        public override string Describe => "hardware_settings_config.xml";
+        public override string FindFile(GameDef g) => File.Exists(DefaultFile) ? DefaultFile : null;
+        protected override IEnumerable<(string key, string value)> WideValues(Rect t) => new[]
+        {
+            ("resolution/width", t.Width.ToString()), ("resolution/height", t.Height.ToString()), ("resolution/fullscreen", "0"), ("eyefinity/force", "3x1"),
+        };
+        // Windowed in the file's own style: "false" where it says true/false, 0 where it says 1/0.
+        protected override IEnumerable<(string key, string value)> ValuesFor(string file, Rect t)
+        {
+            var fs = Read(file, new[] { "resolution/fullscreen" })["resolution/fullscreen"];
+            var windowed = fs != null && (fs.Equals("true", StringComparison.OrdinalIgnoreCase) || fs.Equals("false", StringComparison.OrdinalIgnoreCase)) ? "false" : "0";
+            return WideValues(t).Select(v => v.key == "resolution/fullscreen" ? (v.key, windowed) : v).ToList();
+        }
+        private static (string element, string attribute) Split(string k) { var i = k.IndexOf('/'); return (k.Substring(0, i), k.Substring(i + 1)); }
+        // the attribute inside its own element only, with the space before it (so taking it away leaves no gap)
+        protected override Regex KeyPattern(string k)
+        {
+            var (el, attr) = Split(k);
+            return new Regex($@"(?<=<{Regex.Escape(el)}\b[^>]*?)\s+{Regex.Escape(attr)}=""([^""]*)""");
+        }
+        protected override string Format(string k, string value) => $" {Split(k).attribute}=\"{value}\"";
+        protected override string Insert(string text, string k, string value)
+        {
+            var m = new Regex($@"<{Regex.Escape(Split(k).element)}\b").Match(text);
+            return m.Success ? text.Insert(m.Index + m.Length, Format(k, value)) : text;
+        }
+    }
+}

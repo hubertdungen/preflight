@@ -368,6 +368,7 @@ namespace Preflight
             {
                 string how = g.Tracking == HeadTrack.TrackIR ? "The game reads TrackIR natively, so OpenTrack's freetrack output just works."
                            : g.Tracking == HeadTrack.Udp ? "The SB2 bridge receives OpenTrack on UDP port 4242."
+                           : g.Tracking == HeadTrack.CameraMod && !SnowHeadTracking.Offered(g) ? $"No head tracking of its own: install the community camera mod ({CarGames.CameraModUrl(g)}) and OpenTrack sends it your head on UDP 127.0.0.1:4242. Not tried here yet."
                            : g.Tracking == HeadTrack.CameraMod ? "Optional injected camera mod: OpenTrack UDP 127.0.0.1:4242, known Steam builds, single player. Shares dinput8.dll with the FFB amplifier: use one at a time. Camera movement must be verified in-game."
                            : "The game has no head tracking of its own: OpenTrack turns your head into mouse-look.";
                 if (!f.OtInstalled)
@@ -1419,6 +1420,7 @@ namespace Preflight
             ["space"] = new[] { "o7 Commander. Fly safe!", "See you in the black, pilot.", "Engines hot. Good hunting, o7", "Fly safe out there, Commander." },
             ["offroad"] = new[] { "Winch ready. Enjoy the mud!", "Low gear, high spirits. Have fun!", "Keep it rolling, driver!", "Happy trucking! Mind the mud." },
             ["truck"] = new[] { "Keep on truckin'!", "Drive safe, trucker!", "Happy hauling!", "Mirrors set. Enjoy the road!" },
+            ["racing"] = new[] { "Lights out and away you go!", "Eyes up, brake late. Have fun!", "Green flag. Enjoy the drive!", "Keep it on the road. Have fun!" },
             ["military"] = new[] { "Stay frosty, soldier.", "Good luck out there, operator.", "Boots on the ground. Have fun!" },
             ["detective"] = new[] { "Happy sleuthing, detective.", "The city never sleeps. Good luck, detective.", "Follow the clues. Have fun!" },
             ["other"] = new[] { "Happy gaming!", "Have fun!", "Enjoy the game!" },
@@ -1432,6 +1434,7 @@ namespace Preflight
                 case "x4": case "star-citizen": case "elite-dangerous": case "spacebourne-2": return "space";
                 case "snowrunner": case "roadcraft": return "offroad";
                 case "ets2": case "ats": return "truck";
+                case "assetto-corsa": case "beamng-drive": case "dirt-rally-2": case "wreckfest": case "wreckfest-2": return "racing";
                 case "arma-3": return "military";
                 case "shadows-of-doubt": return "detective";
                 default: return g.Wheel != null ? "offroad" : g.HeadTracking ? "flight" : "other";

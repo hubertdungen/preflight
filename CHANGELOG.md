@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+- **Library shelves:** games are grouped as Flight, Space, Cars, Trucks &
+  off-road and Other, each with its count. Inside a shelf, installed games come
+  first, then the rest, by name.
+- **Wreckfest** joins the library (Steam).
+  - Wheels: the game only gives force feedback to bases it knows. A MOZA R5,
+    for example, reports itself as a "first person" device. Before every start
+    Preflight adds the connected base to the game's `customWheels.json`, in the
+    format the game's own DeviceOut tool prints. Logitech, Thrustmaster and
+    Fanatec bases are left to the game. Entries are never removed or changed,
+    and the file as it was is kept as `customWheels.json.preflight-original`.
+  - Triple screen (experimental): the game only offers the sizes Windows
+    reports for one monitor. For the session, the PreflightSpan helper
+    (`version.dll`) makes it see one monitor as wide as the row. Pick that size
+    and Windowed in the game once, and turn off Vignetting. It gives one wide
+    view; the HUD stays in the middle.
+  - Head tracking: through the community camera mod (OpenTrack UDP), which you
+    install yourself. It also uses `version.dll`, so it can't run together with
+    Triple screen.
+  - No anti-cheat. Not yet tried in game.
+- **DiRT Rally 2.0** joins the library (Steam).
+  - It has Valve Anti-Cheat, so Preflight puts no DLL in its folder.
+  - Wheels: a wheel missing from `input\devices\device_defines.xml` gets no
+    force feedback. Before every start Preflight adds the connected base, in
+    the format MOZA's guide uses.
+  - Triple screen (experimental): `hardware_settings_config.xml` gets a
+    windowed size of the whole row, plus `eyefinity force="3x1"` so the HUD
+    stays on the centre screen. Then the window is spread. Everything is put
+    back when you quit.
+  - Head tracking: the game reads TrackIR, so OpenTrack works.
+  - Not installed on the dev PC, so untested.
+- A settings-file edit with nothing to write no longer rewrites the file.
+
 ## 0.6.4-beta — 2026-12-10
 
 - Complete SnowRunner grab-crane setup with Anchor/stabilisers (5), claw grab/

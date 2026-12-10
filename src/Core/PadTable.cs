@@ -104,6 +104,22 @@ namespace Preflight.Core
                 [PadGroup.Flight] = H("Works as extra axes and buttons, bound in Controls (a stick can be a handbrake or a shifter)."),
                 [PadGroup.Panel] = N("Button boxes bind like wheel buttons."),
             },
+            ["wreckfest"] = new Dictionary<PadGroup, PadSupport>
+            {
+                [PadGroup.Gamepad] = N("Xbox-style pads work out of the box (XInput)."),
+                [PadGroup.PlayStation] = S(PsSteam),
+                [PadGroup.Wheel] = P("DirectInput wheels with force feedback. Bases the game doesn't know (MOZA included) need an entry in customWheels.json, which Preflight adds before every start; then bind the controls yourself." + WheelSteam),
+                [PadGroup.Flight] = H("Read as a DirectInput controller; axes and buttons can be bound in Options › Controls."),
+                [PadGroup.Panel] = H("Button boxes bind like wheel buttons."),
+            },
+            ["dirt-rally-2"] = new Dictionary<PadGroup, PadSupport>
+            {
+                [PadGroup.Gamepad] = N("Xbox-style pads work out of the box."),
+                [PadGroup.PlayStation] = S(PsSteam),
+                [PadGroup.Wheel] = P("DirectInput wheels with force feedback, but only those in device_defines.xml. Preflight adds a missing base (MOZA included) before every start; pedals, H-shifter and handbrake bind in Options & Extras › Input." + WheelSteam),
+                [PadGroup.Flight] = H("Read as a DirectInput controller; axes and buttons can be bound by hand."),
+                [PadGroup.Panel] = H("Button boxes bind like wheel buttons."),
+            },
             ["ets2"] = TruckSim("Euro Truck Simulator 2"),
             ["beamng-drive"] = new Dictionary<PadGroup, PadSupport>
             {

@@ -424,6 +424,62 @@ namespace Preflight.Core
                 Path.Combine(Paths.Documents, "Assetto Corsa", "cfg", "controllers", "*.ini")),
         };
 
+        // Logitech, Thrustmaster and Fanatec bases are left to the games' own lists (see WheelLists.Candidates).
+        private static bool BigThree(Wheel w) => w.Brand == WheelBrand.Logitech || w.Brand == WheelBrand.Thrustmaster || w.Brand == WheelBrand.Fanatec;
+
+        /// <summary>Wreckfest: DirectInput wheels with force feedback, but only bases the game recognises (customWheels.json).</summary>
+        public static WheelGuide Wreckfest() => new WheelGuide
+        {
+            Source = "Bugbear (DirectInput; other bases go in customWheels.json)",
+            Fit = w =>
+            {
+                var fit = new WheelFit
+                {
+                    Official = BigThree(w),
+                    Status = BigThree(w)
+                        ? $"{w.Name}: Wreckfest drives it with force feedback."
+                        : $"{w.Name}: Wreckfest may not see it as a wheel (no force feedback). Preflight adds it to the game's customWheels.json before every start.",
+                };
+                fit.Steps.Add("Options › Controls: pick the wheel, then bind steering, throttle, brake, handbrake and gears: a wheel the game didn't know gets no ready-made bindings.");
+                fit.Steps.Add("Force feedback: the strength slider in Options › Controls. Direct-drive bases can use the game's direct-drive profile: add \"ffOverride\": \"forcefeedback_dd.vffb\" to the wheel's entry in customWheels.json.");
+                fit.Steps.Add("Set the same rotation in the wheel software and the game.");
+                fit.Steps.AddRange(SteamInputSteps);
+                return fit;
+            },
+            Problems =
+            {
+                "A base the game doesn't know is read as a plain controller with no force feedback (the MOZA R5 reports itself as a \"first person\" device). Preflight lists it in customWheels.json before every start; a Steam file check takes it out again, and Preflight puts it back next time.",
+                "Delayed force feedback has been reported on a Thrustmaster T248; the G29 and Driving Force GT are fine.",
+            },
+        };
+
+        /// <summary>DiRT Rally 2.0: Codemasters' list in input\devices\device_defines.xml decides which wheels get force feedback.</summary>
+        public static WheelGuide DirtRally2() => new WheelGuide
+        {
+            Source = "Codemasters (input\\devices\\device_defines.xml)",
+            Fit = w =>
+            {
+                var fit = new WheelFit
+                {
+                    Official = BigThree(w),
+                    Status = BigThree(w)
+                        ? $"{w.Name}: check it is on Codemasters' list (Options & Extras › Input)."
+                        : $"{w.Name}: not on Codemasters' list, which means no force feedback. Preflight adds it to device_defines.xml before every start.",
+                };
+                fit.Steps.Add("Options & Extras › Input: pick the wheel and bind steering, throttle, brake, clutch, handbrake and gears (a wheel off the list gets no ready-made bindings).");
+                fit.Steps.Add("Advanced Settings: check every device type is right, and set the steering deadzone to 0 if the centre feels dead.");
+                fit.Steps.Add("Force feedback: Options & Extras › Input › Vibration & Feedback. Logitech: try Force Feedback Override on Device Driver or Enabled.");
+                if (w.Brand == WheelBrand.Moza) fit.Steps.Add("MOZA: Pit House 1.2.0.23 or later can add the wheel to the list too; Preflight's entry uses the same format.");
+                fit.Steps.AddRange(SteamInputSteps);
+                return fit;
+            },
+            Problems =
+            {
+                "A wheel missing from device_defines.xml gets no force feedback, or only left and right. Preflight adds the base before every start; a Steam file check puts the original back, and Preflight adds it again next time.",
+                "Telemetry for dashes and motion: the <udp> line in hardware_settings_config.xml (port 20777 for most tools). Only one program can listen on a port.",
+            },
+        };
+
         /// <summary>Euro Truck Simulator 2 / American Truck Simulator: every DirectInput wheel works; set up with the Input Wizard.</summary>
         public static WheelGuide TruckSim(string id) => new WheelGuide
         {

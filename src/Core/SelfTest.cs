@@ -796,6 +796,89 @@ namespace Preflight.Core
                 var detected = AssettoLauncher.Find();
                 return detected == null ? "No installed copy detected; optional locate/fallback available. No game launched." : "Existing copy detected at " + detected + "; no game or launcher started by this test.";
             });
+            Check("Wreckfest and DiRT Rally 2.0 wheel lists: the missing base added once, nothing else touched (temp copies)", () =>
+            {
+                Assert(WheelLists.ProductGuid("VID_346E&PID_0004", false) == "{4346E-0000-0000-0000-504944564944}", "Wreckfest format (as its DeviceOut prints the R5)");
+                Assert(WheelLists.ProductGuid("VID_346E&PID_0004", true) == "{0004346E-0000-0000-0000-504944564944}", "DiRT format");
+                Assert(WheelLists.Key("{D5A16D0-0000-0000-0000-504944564944}") == WheelLists.Key("{0D5A16D0-0000-0000-0000-504944564944}") && WheelLists.Key("{GUID}") == null, "leading zeros");
+                var r5 = new Wheel { Name = "MOZA R5 Base", VidPid = "VID_346E&PID_0004", Brand = WheelBrand.Moza };
+                var g29 = new Wheel { Name = "Logitech G29", VidPid = "VID_046D&PID_C24F", Brand = WheelBrand.Logitech };
+                var pedals = new Wheel { Name = "MOZA SR-P Pedals", VidPid = "VID_346E&PID_1000", Brand = WheelBrand.Moza };
+                var dir = Path.Combine(Path.GetTempPath(), "preflight-wheels-test-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+                try
+                {
+                    var json = Path.Combine(dir, "customWheels.json");
+                    var original = "{\n\t\"customWheels\": \n\t[\n\t\t{\n\t\t\t\"productName\": \"EXAMPLE\",\n\t\t\t\"productGUID\": \"{GUID}\"\n\t\t},\n\t\t{\n\t\t\t\"productName\": \"SimuCUBE\",\n\t\t\t\"productGUID\": \"{D5A16D0-0000-0000-0000-504944564944}\",\n\t\t\t\"ffOverride\":  \"forcefeedback_dd.vffb\"\n\t\t}\n\t]\n}\n";
+                    File.WriteAllText(json, original);
+                    var added = WheelLists.AddToWreckfest(json, new[] { r5, g29, pedals });
+                    Assert(added.SequenceEqual(new[] { "MOZA R5 Base" }), "only the MOZA base: " + string.Join(",", added));
+                    var text = File.ReadAllText(json);
+                    Assert(text.Contains("\"productGUID\": \"{4346E-0000-0000-0000-504944564944}\"") && text.Contains("forcefeedback_dd.vffb") && text.Contains("EXAMPLE"), "entry missing or an old one lost");
+                    Assert(new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(text) != null, "not valid JSON");
+                    Assert(WheelLists.AddToWreckfest(json, new[] { r5 }).Count == 0 && File.ReadAllText(json) == text, "second run changed the file");
+                    Assert(File.ReadAllText(json + WheelLists.BackupSuffix) == original, "backup of the original");
+                    File.WriteAllText(json, "{\r\n\t\"customWheels\": []\r\n}"); File.Delete(json + WheelLists.BackupSuffix);
+                    Assert(WheelLists.AddToWreckfest(json, new[] { r5 }).Count == 1, "empty list");
+                    Assert(new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(File.ReadAllText(json)) != null, "empty list: not valid JSON");
+
+                    var xml = Path.Combine(dir, "device_defines.xml");
+                    File.WriteAllText(xml, "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<device_defines>\r\n\t<device_list>\r\n\t\t<device name=\"lg_g29\" type=\"wheel\" official=\"true\" priority=\"100\" id=\"{C24F046D-0000-0000-0000-504944564944}\" />\r\n\t</device_list>\r\n</device_defines>\r\n");
+                    added = WheelLists.AddToDirtRally2(xml, new[] { r5, g29, pedals });
+                    Assert(added.SequenceEqual(new[] { "MOZA R5 Base" }), "DiRT: only the MOZA base");
+                    var devices = System.Xml.Linq.XDocument.Load(xml).Descendants("device").ToList();
+                    Assert(devices.Count == 2 && devices.Any(d => (string)d.Attribute("id") == "{0004346E-0000-0000-0000-504944564944}" && (string)d.Attribute("name") == "moza_wheel" && (string)d.Attribute("type") == "wheel"), "DiRT entry");
+                    Assert(WheelLists.AddToDirtRally2(xml, new[] { r5 }).Count == 0, "DiRT second run");
+                }
+                finally { Directory.Delete(dir, true); }
+                var here = WheelLists.Candidates(Wheels.Connected(HidHide.Controllers()));
+                return "ok; on this PC it would add: " + (here.Count == 0 ? "nothing" : string.Join(", ", here.Select(w => $"{w.Name} {WheelLists.ProductGuid(w.VidPid, false)}")));
+            });
+            Check("DiRT Rally 2.0 hardware_settings_config.xml round trip, and the Wreckfest span helper (temp copies)", () =>
+            {
+                var dir = Path.Combine(Path.GetTempPath(), "preflight-cars-test-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+                try
+                {
+                    var target = new Rect(-2560, 0, 7680, 1440);
+                    foreach (var fs in new[] { "true", "1" })
+                    {
+                        var file = Path.Combine(dir, "hardware_settings_config.xml");
+                        var original = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\r\n<hardware_settings_config version=\"25\" deviceId=\"0x1F06\">\r\n\t<graphics_card rating=\"ultra\">\r\n\t\t<eyefinity force=\"\" osd=\"\" />\r\n" +
+                                       $"\t\t<resolution width=\"2560\" height=\"1440\" aspect=\"auto\" fullscreen=\"{fs}\" vsync=\"1\" refreshRate=\"165\" />\r\n\t</graphics_card>\r\n\t<input device_type=\"auto\" />\r\n</hardware_settings_config>\r\n";
+                        File.WriteAllText(file, original);
+                        var a = new DirtRally2HardwareXml();
+                        var old = a.PreviewOld(file, target);
+                        a.ApplyWide(file, target);
+                        var res = System.Xml.Linq.XDocument.Load(file).Descendants("resolution").Single();
+                        var eye = System.Xml.Linq.XDocument.Load(file).Descendants("eyefinity").Single();
+                        Assert((string)res.Attribute("width") == "7680" && (string)res.Attribute("height") == "1440" && (string)res.Attribute("fullscreen") == (fs == "true" ? "false" : "0")
+                               && (string)eye.Attribute("force") == "3x1" && (string)eye.Attribute("osd") == "" && (string)res.Attribute("refreshRate") == "165", "wide values (" + fs + ")");
+                        Assert(a.IsWide(file, target), "IsWide");
+                        a.Restore(file, old);
+                        Assert(File.ReadAllText(file) == original, "exact restore (" + fs + ")");
+                    }
+                    var span = new WreckfestSpan { TestExeDir = dir };
+                    var exe = Path.Combine(dir, CarGames.WreckfestExe);
+                    var exeBytes = new byte[] { 0x4D, 0x5A, 0x90, 0x00, 0xFF, 0xFE, 0xC3, 0x28, 0x80, 0x00 };   // not valid UTF-8: a rewrite would change it
+                    File.WriteAllBytes(exe, exeBytes);
+                    Assert(span.FindFile(null) == exe, "exe found");
+                    span.ApplyWide(exe, target);
+                    Assert(File.Exists(Path.Combine(dir, SpanHook.DllName)) && File.ReadAllText(Path.Combine(dir, SpanHook.IniName)).Contains("exe=" + CarGames.WreckfestExe), "helper placed for Wreckfest_x64.exe");
+                    span.Restore(exe, span.PreviewOld(exe, target));
+                    Assert(File.ReadAllBytes(exe).SequenceEqual(exeBytes), "the exe was rewritten");
+                    span.Unprepare(exe);
+                    Assert(!File.Exists(Path.Combine(dir, SpanHook.DllName)) && !File.Exists(Path.Combine(dir, SpanHook.IniName)), "helper removed");
+                    File.WriteAllText(Path.Combine(dir, SpanHook.DllName), "an ASI loader");
+                    span.ApplyWide(exe, target);
+                    Assert(File.ReadAllText(Path.Combine(dir, SpanHook.DllName)) == "an ASI loader" && span.Note.Contains("head-tracking mod"), "another mod's version.dll replaced");
+                }
+                finally { Directory.Delete(dir, true); }
+                var wf = GameCatalog.Find("wreckfest"); var dr = GameCatalog.Find("dirt-rally-2");
+                Assert(wf != null && dr != null && GameCatalog.Shelf(wf) == "CARS" && GameCatalog.Shelf(dr) == "CARS", "catalogue or shelf");
+                Assert(!ForceGain.Offered(dr) && !WheelForce.Offered(dr) && !ForceGain.Offered(wf), "DiRT has VAC: no DLL of Preflight's may be offered");
+                var wfDir = wf.InstallDir();
+                return "ok; Wreckfest here: " + (wfDir == null ? "not installed" : File.Exists(Path.Combine(wfDir, CarGames.WreckfestExe)) ? "found" : "no 64-bit exe")
+                     + "; DiRT Rally 2.0 here: " + (dr.InstallDir() == null ? "not installed" : "found");
+            });
             Check("BeamNG catalogue and documented user-folder resolution", () =>
             {
                 var game = GameCatalog.Find("beamng-drive"); Assert(game != null && game.SteamAppId == 284160 && game.Tracking == HeadTrack.TrackIR && game.Wheel != null && game.Controls != null, "features missing");

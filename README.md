@@ -83,6 +83,8 @@ três ecrãs. Quando sais, repõe tudo como estava.
 | RoadCraft | experimental | mouse-look (experimental) | Volantes. Joystick → teclas opcional |
 | Arma 3 | experimental | TrackIR | Compatível com o BattlEye. Força de centragem no volante opcional |
 | Assetto Corsa | experimental, vista triple do próprio jogo | TrackIR | Volantes. Cada corrida lançada do launcher fica espalhada até fechares o launcher. Ainda não testado num jogo real |
+| Wreckfest | experimental, uma vista larga | mod da comunidade (UDP) | Volantes: o Preflight junta a base ao `customWheels.json` antes de cada arranque (o MOZA R5 precisa disso para ter force feedback). O ajudante `version.dll` faz o jogo ver a fila como um só monitor. Sem anti-cheat. Ainda não testado num jogo real |
+| DiRT Rally 2.0 | experimental, uma vista larga, HUD no centro | TrackIR | Volantes: o Preflight junta a base ao `device_defines.xml` antes de cada arranque (sem isso não há force feedback). Tem VAC: o Preflight não põe nenhum DLL, só edita ficheiros de definições e move a janela. Ainda não testado num jogo real |
 | Euro Truck Simulator 2 | experimental | TrackIR | Volantes. Ainda não testado num jogo real |
 | American Truck Simulator | experimental | TrackIR | Volantes. Ainda não testado num jogo real |
 | DCS World | experimental | TrackIR | Configuração de 3 monitores com os menus no centro. Ainda não testado num jogo real |

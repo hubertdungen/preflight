@@ -99,7 +99,7 @@ namespace Preflight.Core
             {
                 case "dcs": case "msfs-2020": case "msfs-2024": case "war-thunder": return "FLIGHT";
                 case "elite-dangerous": case "spacebourne-2": case "star-citizen": case "x4": return "SPACE";
-                case "assetto-corsa": case "beamng-drive": case "dirt-rally-2": case "wreckfest": return "CARS";
+                case "assetto-corsa": case "beamng-drive": case "dirt-rally-2": case "wreckfest": case "wreckfest-2": return "CARS";
                 case "ets2": case "ats": case "roadcraft": case "snowrunner": return "TRUCKS & OFF-ROAD";
                 default: return "OTHER";   // Arma 3, Shadows of Doubt and games added in games.json
             }
@@ -292,6 +292,28 @@ namespace Preflight.Core
                     Modes = { Play(), Triple(ModeKind.HubTriple, null, true,
                         "Turns on the game's own triple-screen view (each side screen drawn at its angle) with a 7680x1440 window in video.ini, then spreads it over the three monitors. Every drive from the launcher is spread until you close the launcher; then everything is put back.", experimental: true) },
                     Notes = "Set the screen angle, size and bezels in the game's Triple screen app the first time. Works with Content Manager too (close it before you start, it rewrites video.ini).",
+                },
+                new GameDef
+                {
+                    Id = "wreckfest", Name = "Wreckfest", Tagline = "Demolition derby racing (Bugbear)", SteamAppId = 228380,
+                    Detect = () => Steam.GameDir(228380), Processes = new[] { "Wreckfest_x64", "Wreckfest" },
+                    PlayNormal = g => Steam.Run(228380), LaunchHint = g => "If Steam asks which version to start, pick Wreckfest (64-bit).",
+                    Wheel = Wheels.Wreckfest(), Tracking = HeadTrack.CameraMod, BeforePlay = CarGames.WreckfestBeforePlay,
+                    Wide = new WreckfestSpan(),
+                    Modes = { Play(), Triple(ModeKind.HubTriple, null, true,
+                        "Wreckfest only offers the sizes Windows reports for one monitor, so Preflight puts its small helper (version.dll) next to the game for this session: the game sees one monitor as wide as your row. The first time, pick that size and Windowed in Options › Display, and turn off Vignetting in Options › Graphics, or the side screens go dark. One wide view (no angled side screens); the HUD stays in the middle. The helper is removed when you quit.", experimental: true) },
+                    Notes = "No anti-cheat. Head tracking needs the community camera mod (" + CarGames.WreckfestHeadTracking + "), which uses version.dll too: Triple screen and the mod can't run together. Untested in game.",
+                },
+                new GameDef
+                {
+                    Id = "dirt-rally-2", Name = "DiRT Rally 2.0", Tagline = "Rally sim (Codemasters)", SteamAppId = 690790,
+                    Detect = () => Steam.GameDir(690790), Processes = new[] { "dirtrally2" },
+                    PlayNormal = g => Steam.Run(690790), LaunchHint = g => "If Steam asks how to start it, pick the first option (no VR).",
+                    Wheel = Wheels.DirtRally2(), Tracking = HeadTrack.TrackIR, BeforePlay = CarGames.DirtRally2BeforePlay,
+                    Wide = new DirtRally2HardwareXml(),
+                    Modes = { Play(), Triple(ModeKind.HubTriple, null, true,
+                        "Windowed at your row's size in hardware_settings_config.xml, with the HUD and rev counter kept on the centre screen (eyefinity 3x1), then one window over the three monitors. One wide view (no angled side screens). Everything is put back when you quit.", experimental: true) },
+                    Notes = "Valve Anti-Cheat: Preflight puts no DLL in the game folder. It only edits hardware_settings_config.xml and device_defines.xml and moves the window. Head tracking: the game reads TrackIR, so OpenTrack's freetrack output works. Untested here (not installed on the dev PC).",
                 },
                 TruckSim("ets2", "Euro Truck Simulator 2", "Truck driving across Europe", 227300, "eurotrucks2"),
                 TruckSim("ats", "American Truck Simulator", "Truck driving across the USA", 270880, "amtrucks"),

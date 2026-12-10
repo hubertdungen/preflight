@@ -66,6 +66,13 @@ namespace Preflight.Core
 
         private void Set(string file, Dictionary<string, string> values)
         {
+            // Nothing to write: leave the file alone (WreckfestSpan's "file" is the game's exe, which must never be rewritten).
+            if (values == null || values.Count == 0) return;
+            SetValues(file, values);
+        }
+
+        private void SetValues(string file, Dictionary<string, string> values)
+        {
             var text = Files.ReadText(file, out var enc);
             foreach (var kv in values)
             {
