@@ -306,6 +306,17 @@ namespace Preflight.Core
                 },
                 new GameDef
                 {
+                    Id = "wreckfest-2", Name = "Wreckfest 2", Tagline = "Demolition derby racing (Bugbear, early access)", SteamAppId = 1203190,
+                    Detect = () => Steam.GameDir(1203190), Processes = new[] { "Wreckfest2" },
+                    PlayNormal = g => Steam.Run(1203190), LaunchHint = g => "If Steam asks how to start it, pick the first option (the game, not Change Settings or the editor).",
+                    Wheel = Wheels.Wreckfest2(), Tracking = HeadTrack.CameraMod,
+                    Wide = new WreckfestSpan(CarGames.Wreckfest2Exe, WreckfestSpan.Wreckfest2FirstTime),
+                    Modes = { Play(), Triple(ModeKind.HubTriple, null, true,
+                        "Without Surround, Windows reports each monitor on its own, so Preflight puts its small helper (version.dll) next to Wreckfest2.exe for this session: the game sees one monitor as wide as your row. The first time, pick that size and Windowed in the main menu's settings. The game has a Triple Screen menu (three projections, HUD on the centre screen) that may show up at that width: if it does, fill in your monitors; if not, it's one wide view. The helper is removed when you quit. Content Update 10 made the servers check for modified game clients, and whether the helper counts is unknown: try it offline first.", experimental: true) },
+                    Notes = "Early access. No anti-cheat in the game itself; since Content Update 10 the servers check for modified clients. Head tracking needs the community camera mod (" + CarGames.Wreckfest2HeadTracking + "), which uses version.dll too: Triple screen and the mod can't run together. Untested in game.",
+                },
+                new GameDef
+                {
                     Id = "dirt-rally-2", Name = "DiRT Rally 2.0", Tagline = "Rally sim (Codemasters)", SteamAppId = 690790,
                     Detect = () => Steam.GameDir(690790), Processes = new[] { "dirtrally2" },
                     PlayNormal = g => Steam.Run(690790), LaunchHint = g => "If Steam asks how to start it, pick the first option (no VR).",

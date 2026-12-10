@@ -453,6 +453,39 @@ namespace Preflight.Core
             },
         };
 
+        // Wreckfest 2 ships ready-made bindings for these (data\property\romu_input\config.json); everything else is bound by hand.
+        private static readonly string[] Wreckfest2Mapped = { "G29", "T80", "T150", "DD Pro", "CSW", "Simucube" };
+
+        /// <summary>Wreckfest 2 (early access): DirectInput wheels with force feedback; bases without a ready-made mapping are bound by hand.</summary>
+        public static WheelGuide Wreckfest2() => new WheelGuide
+        {
+            Source = "Bugbear (DirectInput; early access, settings change between updates)",
+            Fit = w =>
+            {
+                var mapped = Wreckfest2Mapped.Any(m => (w.Name ?? "").IndexOf(m, StringComparison.OrdinalIgnoreCase) >= 0);
+                var fit = new WheelFit
+                {
+                    Official = mapped,
+                    Status = mapped
+                        ? $"{w.Name}: Wreckfest 2 has ready-made bindings for it, with force feedback."
+                        : $"{w.Name}: force feedback works, but Wreckfest 2 has no ready-made bindings for it. Bind it by hand once; it ignores a wheel until something is bound.",
+                };
+                fit.Steps.Add("Settings › Controls: pick the wheel and bind steering, throttle, brake, clutch, handbrake and gears.");
+                fit.Steps.Add("Force feedback: FFB Gain and Main Force, then Dynamic Damping and Low Force Boost to taste. Content Update 5 put the gain back to 50%, so check it after big updates.");
+                fit.Steps.Add("Steering Lock, Dead Zone, Saturation and Sensitivity are in the same menu. Set the same rotation in the wheel software and the game.");
+                fit.Steps.Add("Bugbear advise 10 Nm or less on the base: the game's crash forces are strong and sudden.");
+                if (w.Brand == WheelBrand.Moza) fit.Steps.Add("MOZA: recentre the wheel in Pit House before binding. If steering isn't seen, or axes come out swapped or copied, turn off Steam Cloud for the game, delete controllers.riub in Documents\\My Games\\Wreckfest 2\\<your id>\\savegame, and bind again.");
+                fit.Steps.Add("Dashes and motion: telemetry\\config.json in the same folder, \"enabled\": 1 (UDP port 23123). SimHub supports it.");
+                fit.Steps.AddRange(SteamInputSteps);
+                return fit;
+            },
+            Problems =
+            {
+                "MOZA bases often weren't seen as a steering wheel in 2025 (axes acting like the D-pad, swapped or copied). Content Update 8 fixed devices with more than 32 buttons, which may be the cause; if it still happens, see the MOZA step.",
+                "Steam Cloud puts controllers.riub back from the cloud: turn it off before deleting the file.",
+            },
+        };
+
         /// <summary>DiRT Rally 2.0: Codemasters' list in input\devices\device_defines.xml decides which wheels get force feedback.</summary>
         public static WheelGuide DirtRally2() => new WheelGuide
         {

@@ -146,6 +146,7 @@ namespace Preflight.Core
         public const string WreckfestExe = "Wreckfest_x64.exe";
         public const string WreckfestHeadTracking = "https://github.com/itsloopyo/wreckfest-headtracking";
         public const string Wreckfest2HeadTracking = "https://github.com/itsloopyo/wreckfest-2-headtracking";
+        public const string Wreckfest2Exe = "Wreckfest2.exe";
 
         /// <summary>The community camera mod that gives a game head tracking (installed by the player), or null.</summary>
         public static string CameraModUrl(GameDef g) => g?.Id == "wreckfest" ? WreckfestHeadTracking : g?.Id == "wreckfest-2" ? Wreckfest2HeadTracking : null;
@@ -175,17 +176,23 @@ namespace Preflight.Core
 
     /// <summary>
     /// Wreckfest keeps its settings in a binary file and only offers the sizes Windows reports for a monitor. For a Triple
-    /// screen session Preflight writes nothing there: the PreflightSpan helper makes Wreckfest_x64.exe see one monitor as
+    /// screen session Preflight writes nothing there: the PreflightSpan helper makes the exe see one monitor as
     /// wide as the row, the player picks that size (Windowed) in the game once, and Preflight spreads the window.
     /// </summary>
     public sealed class WreckfestSpan : ConfigAdapter
     {
-        public override string Describe => CarGames.WreckfestExe;
-        public override string MissingHint => "Wreckfest_x64.exe was not found in the game folder.";
+        private readonly string _exe, _firstTime;
+        /// <param name="exe">The game's exe, in its install folder.</param>
+        /// <param name="firstTime">What to set in the game once; {0} is the row's size.</param>
+        public WreckfestSpan(string exe = CarGames.WreckfestExe, string firstTime = WreckfestFirstTime) { _exe = exe; _firstTime = firstTime; }
+        public const string WreckfestFirstTime = "The first time, pick {0} and Windowed in Options › Display, and turn off Vignetting in Options › Graphics, or the side screens go dark.";
+        public const string Wreckfest2FirstTime = "The first time, pick {0} and Windowed in the main menu's settings. If a Triple Screen menu shows up there, set the monitor width, bezels and side angle, and turn on HUD on centre monitor only. Since Content Update 10 the servers check for modified game clients, and whether this helper counts is unknown: try it offline first.";
+        public override string Describe => _exe;
+        public override string MissingHint => $"{_exe} was not found in the game folder.";
         public override string FindFile(GameDef g)
         {
             var dir = TestExeDir ?? g?.InstallDir();
-            var exe = dir == null ? null : Path.Combine(dir, CarGames.WreckfestExe);
+            var exe = dir == null ? null : Path.Combine(dir, _exe);
             return exe != null && File.Exists(exe) ? exe : null;
         }
         protected override IEnumerable<(string key, string value)> WideValues(Rect target) => Enumerable.Empty<(string, string)>();
@@ -197,8 +204,8 @@ namespace Preflight.Core
         {
             try
             {
-                Note = SpanHook.Install(Path.GetDirectoryName(file), CarGames.WreckfestExe, target) +
-                       $" The first time, pick {target.Width}x{target.Height} and Windowed in Options › Display, and turn off Vignetting in Options › Graphics, or the side screens go dark.";
+                Note = SpanHook.Install(Path.GetDirectoryName(file), _exe, target) + " " +
+                       string.Format(_firstTime, $"{target.Width}x{target.Height}");
             }
             catch (Exception ex)
             {

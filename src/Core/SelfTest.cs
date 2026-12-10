@@ -879,6 +879,29 @@ namespace Preflight.Core
                 return "ok; Wreckfest here: " + (wfDir == null ? "not installed" : File.Exists(Path.Combine(wfDir, CarGames.WreckfestExe)) ? "found" : "no 64-bit exe")
                      + "; DiRT Rally 2.0 here: " + (dr.InstallDir() == null ? "not installed" : "found");
             });
+            Check("Wreckfest 2: span helper for Wreckfest2.exe, DirectX 12 factory hooked, nothing else written (temp folder)", () =>
+            {
+                Assert(Encoding.ASCII.GetString(SpanHook.Embedded()).Contains("CreateDXGIFactory2 called by the game"), "embedded helper predates the CreateDXGIFactory2 hook");
+                var dir = Path.Combine(Path.GetTempPath(), "preflight-wf2-test-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+                try
+                {
+                    var span = new WreckfestSpan(CarGames.Wreckfest2Exe, WreckfestSpan.Wreckfest2FirstTime) { TestExeDir = dir };
+                    Assert(span.FindFile(null) == null && span.MissingHint.Contains("Wreckfest2.exe"), "missing exe");
+                    var exe = Path.Combine(dir, CarGames.Wreckfest2Exe); File.WriteAllBytes(exe, new byte[] { 0x4D, 0x5A, 0xFF, 0xFE });
+                    span.ApplyWide(exe, new Rect(-2560, 0, 7680, 1440));
+                    Assert(File.ReadAllText(Path.Combine(dir, SpanHook.IniName)).Contains("exe=" + CarGames.Wreckfest2Exe) && span.Note.Contains("7680x1440") && span.Note.Contains("offline"), "helper or note");
+                    Assert(Directory.GetFiles(dir).Length == 3, "files written: " + string.Join(", ", Directory.GetFiles(dir).Select(Path.GetFileName)));
+                    span.Unprepare(exe);
+                    Assert(Directory.GetFiles(dir).Single() == exe, "helper left behind");
+                }
+                finally { Directory.Delete(dir, true); }
+                var g = GameCatalog.Find("wreckfest-2");
+                Assert(g != null && GameCatalog.Shelf(g) == "CARS" && g.BeforePlay == null && g.Processes.Single() == "Wreckfest2", "catalogue, shelf, process, or a file edit before play");
+                Assert(!ForceGain.Offered(g) && !WheelForce.Offered(g), "no FFB DLL offered for an online game with server checks");
+                Assert(g.Wheel.Fit(new Wheel { Name = "Logitech G29 Driving Force", Brand = WheelBrand.Logitech }).Official && !g.Wheel.Fit(new Wheel { Name = "MOZA R5 Base", Brand = WheelBrand.Moza }).Official, "ready-made bindings");
+                var d = g.InstallDir();
+                return "ok; Wreckfest 2 here: " + (d == null ? "not installed" : File.Exists(Path.Combine(d, CarGames.Wreckfest2Exe)) ? "found" : "no Wreckfest2.exe");
+            });
             Check("BeamNG catalogue and documented user-folder resolution", () =>
             {
                 var game = GameCatalog.Find("beamng-drive"); Assert(game != null && game.SteamAppId == 284160 && game.Tracking == HeadTrack.TrackIR && game.Wheel != null && game.Controls != null, "features missing");

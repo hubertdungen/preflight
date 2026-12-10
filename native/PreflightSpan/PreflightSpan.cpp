@@ -307,6 +307,7 @@ typedef HRESULT(STDMETHODCALLTYPE* SetFullscreen_t)(IDXGISwapChain*, BOOL, IDXGI
 typedef HRESULT(STDMETHODCALLTYPE* ResizeBuffers_t)(IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
 typedef HRESULT(STDMETHODCALLTYPE* ResizeTarget_t)(IDXGISwapChain*, const DXGI_MODE_DESC*);
 typedef HRESULT(WINAPI* CreateDXGIFactory1_t)(REFIID, void**);
+typedef HRESULT(WINAPI* CreateDXGIFactory2_t)(UINT, REFIID, void**);
 typedef HRESULT(WINAPI* D3D11CreateDevice_t)(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT, const D3D_FEATURE_LEVEL*, UINT, UINT,
                                              ID3D11Device**, D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
 
@@ -322,6 +323,7 @@ static SetFullscreen_t R_SetFullscreen;
 static ResizeBuffers_t R_ResizeBuffers;
 static ResizeTarget_t R_ResizeTarget;
 static CreateDXGIFactory1_t R_CreateDXGIFactory1;
+static CreateDXGIFactory2_t R_CreateDXGIFactory2;
 static D3D11CreateDevice_t R_D3D11CreateDevice;
 
 // The primary output, asked through the object's own interface (always safe, hooked or not).
@@ -597,6 +599,14 @@ static HRESULT WINAPI Hk_CreateDXGIFactory1(REFIID riid, void** out)
     return R_CreateDXGIFactory1(riid, out);
 }
 
+// DirectX 12 games (Wreckfest 2) make their factory this way and may never call the two entry points around it.
+static HRESULT WINAPI Hk_CreateDXGIFactory2(UINT flags, REFIID riid, void** out)
+{
+    EnsureDxgi();
+    ONCE(14, "CreateDXGIFactory2 called by the game");
+    return R_CreateDXGIFactory2(flags, riid, out);
+}
+
 static HRESULT WINAPI Hk_D3D11CreateDevice(IDXGIAdapter* a, D3D_DRIVER_TYPE t, HMODULE sw, UINT flags, const D3D_FEATURE_LEVEL* fl, UINT nfl,
                                            UINT sdk, ID3D11Device** dev, D3D_FEATURE_LEVEL* got, ID3D11DeviceContext** ctx)
 {
@@ -624,6 +634,7 @@ static ImportHook g_hooks[] = {
     { "user32.dll", "ChangeDisplaySettingsExA", (void*)Hk_ChangeDisplaySettingsExA, nullptr, nullptr },
     { "user32.dll", "GetSystemMetrics", (void*)Hk_GetSystemMetrics, nullptr, nullptr },
     { "dxgi.dll", "CreateDXGIFactory1", (void*)Hk_CreateDXGIFactory1, (void**)&R_CreateDXGIFactory1, nullptr },
+    { "dxgi.dll", "CreateDXGIFactory2", (void*)Hk_CreateDXGIFactory2, (void**)&R_CreateDXGIFactory2, nullptr },
     { "d3d11.dll", "D3D11CreateDevice", (void*)Hk_D3D11CreateDevice, (void**)&R_D3D11CreateDevice, nullptr },
 };
 

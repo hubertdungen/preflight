@@ -21,6 +21,21 @@
     install yourself. It also uses `version.dll`, so it can't run together with
     Triple screen.
   - No anti-cheat. Not yet tried in game.
+- **Wreckfest 2** joins the library (Steam, early access).
+  - Wheels: native force feedback through DirectInput. The game has
+    ready-made bindings for some Logitech, Thrustmaster, Fanatec and Simucube
+    wheels; the rest, MOZA included, are bound by hand once. The wheel guide
+    covers the MOZA fixes players found and the SimHub telemetry switch.
+  - Triple screen (experimental): the same PreflightSpan helper as Wreckfest.
+    The game has a Triple Screen menu (three projections, HUD on the centre
+    screen) that may show up at the row's width. Since Content Update 10 the
+    servers check for modified game clients, so try it offline first.
+  - Head tracking: through the community camera mod (OpenTrack UDP), which you
+    install yourself. Not together with Triple screen.
+  - Not yet tried in game.
+- **PreflightSpan helper:** now also hooks `CreateDXGIFactory2`, the way
+  DirectX 12 games make their DXGI factory, so their mode list and monitor size
+  go through it too.
 - **DiRT Rally 2.0** joins the library (Steam).
   - It has Valve Anti-Cheat, so Preflight puts no DLL in its folder.
   - Wheels: a wheel missing from `input\devices\device_defines.xml` gets no

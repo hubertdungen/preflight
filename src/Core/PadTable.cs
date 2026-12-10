@@ -112,6 +112,14 @@ namespace Preflight.Core
                 [PadGroup.Flight] = H("Read as a DirectInput controller; axes and buttons can be bound in Options › Controls."),
                 [PadGroup.Panel] = H("Button boxes bind like wheel buttons."),
             },
+            ["wreckfest-2"] = new Dictionary<PadGroup, PadSupport>
+            {
+                [PadGroup.Gamepad] = N("Xbox-style pads work out of the box (XInput)."),
+                [PadGroup.PlayStation] = S(PsSteam),
+                [PadGroup.Wheel] = N("DirectInput wheels with force feedback. Some Logitech, Thrustmaster, Fanatec and Simucube wheels come with ready-made bindings; the rest (MOZA included) are bound by hand once." + WheelSteam),
+                [PadGroup.Flight] = H("Read as a DirectInput controller; axes and buttons can be bound in Settings › Controls."),
+                [PadGroup.Panel] = H("Button boxes bind like wheel buttons."),
+            },
             ["dirt-rally-2"] = new Dictionary<PadGroup, PadSupport>
             {
                 [PadGroup.Gamepad] = N("Xbox-style pads work out of the box."),
