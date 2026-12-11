@@ -22,6 +22,26 @@ namespace Preflight.Core
         public bool InstalledOnly { get; set; }        // library filter: All or Installed
         public bool UseContentManager { get; set; }
         public string ContentManagerExe { get; set; }
+        public List<string> HiddenNotices { get; set; } = new List<string>();  // known issues (and their banners) the user said not to show again
+
+        public bool IsHidden(string key) => key != null && HiddenNotices != null && HiddenNotices.Contains(key);
+
+        /// <summary>Remembers "don't show again" (the caller saves). Returns true when it was not hidden yet.</summary>
+        public bool Hide(string key)
+        {
+            if (key == null) return false;
+            if (HiddenNotices == null) HiddenNotices = new List<string>();
+            if (HiddenNotices.Contains(key)) return false;
+            HiddenNotices.Add(key);
+            return true;
+        }
+
+        /// <summary>Shows these again (the caller saves).</summary>
+        public void Unhide(IEnumerable<string> keys)
+        {
+            if (HiddenNotices == null || keys == null) return;
+            foreach (var k in new List<string>(keys)) HiddenNotices.Remove(k);
+        }
 
         private static Settings _current;
         public static Settings Current => _current ?? (_current = Json.ReadFile<Settings>(Paths.Settings) ?? new Settings());

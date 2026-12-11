@@ -296,6 +296,14 @@
                             <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="11" Command="{Binding Dismiss}" ToolTip="Hide"/>
                             <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="{Binding ActionLabel}" Command="{Binding Action}" Margin="12,0,6,0" Padding="14,6"
                                     Visibility="{Binding HasAction, Converter={StaticResource Vis}}"/>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Command="{Binding Forever}" Margin="12,0,0,0" Padding="11,6"
+                                    ToolTip="Hide this notice for good. The game's known issues list can show it again."
+                                    Visibility="{Binding HasForever, Converter={StaticResource Vis}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xED1A;" FontFamily="{StaticResource Icons}" FontSize="12.5" VerticalAlignment="Center" Margin="0,1,7,0"/>
+                                    <TextBlock Text="Don't show again" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                             <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </DockPanel>
                     </Border>

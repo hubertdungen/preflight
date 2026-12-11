@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Known issues: "Don't show again".** The details of a known issue, and a
+  banner about one (such as SnowRunner's HyperX notice), have a "Don't show
+  again" button. The choice is kept in settings.json, so the notice stays away
+  after a restart; the ✕ still hides a banner until the next start only. The
+  game's issue list ends with "N issues you chose not to see" and a Show again
+  button.
+
 - **Library shelves:** games are grouped as Flight, Space, Cars, Trucks &
   off-road and Other, each with its count. Inside a shelf, installed games come
   first, then the rest, by name.

@@ -467,6 +467,23 @@ namespace Preflight.Core
                 return "kept";
             });
 
+            Check("known issues: \"Don't show again\" keys are unique and survive a settings save (in memory)", () =>
+            {
+                var dup = KnownIssues.All.GroupBy(i => i.Key).Where(x => x.Count() > 1).Select(x => x.Key).ToList();
+                if (dup.Count > 0) throw new Exception("two issues share a key: " + string.Join(" | ", dup));
+                var hx = KnownIssues.All.First(i => i.Title == HyperXHid.IssueTitle);
+                var other = KnownIssues.All.First(i => i.Key != hx.Key);
+                var s = new Settings { HiddenNotices = null };              // a settings.json from before this option
+                Assert(!s.IsHidden(hx.Key) && !s.IsHidden(null), "hidden before the player asked");
+                Assert(s.Hide(hx.Key) && !s.Hide(hx.Key) && s.IsHidden(hx.Key) && s.HiddenNotices.Count == 1, "hidden twice, or not kept");
+                Assert(!s.IsHidden(other.Key), "another issue hidden with it");
+                var back = Json.Read<Settings>(Json.Write(s));
+                Assert(back.IsHidden(hx.Key) && !back.IsHidden(other.Key), "lost in settings.json");
+                back.Unhide(new[] { hx.Key });
+                Assert(!back.IsHidden(hx.Key) && back.HiddenNotices.Count == 0, "not shown again");
+                Assert(Json.Read<Settings>("{\"Theme\":\"dark\"}").HiddenNotices != null, "old settings.json without the list");
+                return $"{KnownIssues.All.Count} issues, each with its own key";
+            });
             Check("known issues catalogue", () =>
             {
                 var ids = new HashSet<string>(GameCatalog.All.Select(g => g.Id));

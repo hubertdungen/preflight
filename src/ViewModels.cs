@@ -114,6 +114,10 @@ namespace Preflight
         public string ActionLabel { get; set; }
         public ICommand Action { get; set; }
         public ICommand Dismiss { get; set; }
+        /// <summary>Set for a banner about a known issue: "Don't show again" hides both for good (the issue list can bring them back).</summary>
+        public string ForeverKey { get; set; }
+        public ICommand Forever { get; set; }
+        public bool HasForever => Forever != null;
         public bool HasAction => Action != null;
     }
 

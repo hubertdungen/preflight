@@ -961,6 +961,7 @@ namespace Preflight
                 Key = key, Glyph = "\uE7BA", Text = "SnowRunner: " + status.Notice,
                 Color = status.CloudIIIConnected ? Palette.Warn : Palette.Info,
                 Soft = Palette.Res(status.CloudIIIConnected ? "WarnSoft" : "InfoSoft"),
+                ForeverKey = KnownIssues.All.First(i => i.Title == HyperXHid.IssueTitle).Key,
                 ActionLabel = "Known issue", Action = new Command(() =>
                 {
                     var vm = _games.FirstOrDefault(g => g.Def.Id == "snowrunner");
@@ -974,8 +975,10 @@ namespace Preflight
             var g = vm.Def;
             vm.Issues.Clear();
             var ctx = IssueContextFor(g, f);
-            var issues = KnownIssues.For(g, ctx);
-            if (issues.Count == 0) { vm.IssuesNote = null; return; }
+            var listed = KnownIssues.For(g, ctx);
+            var byYou = listed.Where(i => Settings.Current.IsHidden(i.Key)).ToList();      // the player said "don't show again"
+            var issues = listed.Where(i => !Settings.Current.IsHidden(i.Key)).ToList();
+            if (listed.Count == 0) { vm.IssuesNote = null; return; }
 
             bool all = _allIssues.Contains(g.Id);
             var relevant = issues.Where(i => KnownIssues.Relevant(i, ctx)).ToList();
@@ -994,8 +997,14 @@ namespace Preflight
                 vm.Issues.Add(new CheckVM { Glyph = "", Text = "Show only what matters for your setup", Color = Palette.Muted, Soft = Palette.Res("Surface2") }
                               .With("Show fewer", () => { _allIssues.Remove(g.Id); BuildIssues(vm, _facts); }).Clickable());
 
+            if (byYou.Count > 0)
+                vm.Issues.Add(new CheckVM { Glyph = "", Text = byYou.Count == 1 ? "1 issue you chose not to see" : $"{byYou.Count} issues you chose not to see",
+                                            Color = Palette.Muted, Soft = Palette.Res("Surface2"), Detail = string.Join("  ·  ", byYou.Select(x => x.Title)) }
+                              .With("Show again", () => ShowNoticesAgain(byYou.Select(x => x.Key))).Clickable());
+
             int fixes = issues.Count(i => i.Fix == IssueFix.Fixes), helps = issues.Count(i => i.Fix == IssueFix.Partial);
-            vm.IssuesNote = $"{issues.Count} known" + (fixes > 0 ? $"  ·  Preflight fixes {fixes}" : "") + (helps > 0 ? $"  ·  helps with {helps}" : "");
+            vm.IssuesNote = $"{issues.Count} known" + (fixes > 0 ? $"  ·  Preflight fixes {fixes}" : "") + (helps > 0 ? $"  ·  helps with {helps}" : "")
+                         + (byYou.Count > 0 ? $"  ·  {byYou.Count} hidden" : "");
         }
 
         private CheckVM IssueRow(GameVM vm, KnownIssue i, IssueContext ctx)
@@ -1030,7 +1039,9 @@ namespace Preflight
             var kind = i.Fix == IssueFix.Fixes || i.Fix == IssueFix.Updated ? DialogKind.Success
                      : i.Fix == IssueFix.NoFix ? DialogKind.Warning : DialogKind.Info;
             bool canFix = i.FixKey != null;
-            var r = Dialog.Ask(this, i.Title, body, canFix ? i.FixLabel : "Close", canFix ? "Close" : null, kind, list: i.Steps, links: i.Links);
+            var r = Dialog.Ask(this, i.Title, body, canFix ? i.FixLabel : "Close", canFix ? "Close" : null, kind, list: i.Steps, links: i.Links,
+                               third: Settings.Current.IsHidden(i.Key) ? null : "Don't show again");
+            if (r == DialogResultKind.Third) { HideNotice(i.Key); return; }
             if (canFix && r == DialogResultKind.Yes) RunIssueFix(vm, i.FixKey);
         }
 
@@ -1741,12 +1752,35 @@ namespace Preflight
 
         private void SetBanner(BannerVM b)
         {
-            if (_dismissed.Contains(b.Key)) return;
+            if (_dismissed.Contains(b.Key) || Settings.Current.IsHidden(b.ForeverKey)) return;
+            if (b.ForeverKey != null) { var forever = b.ForeverKey; b.Forever = new Command(() => HideNotice(forever)); }
             var key = b.Key;
             b.Dismiss = new Command(() => { _dismissed.Add(key); RemoveBanner(key); });
             if (!_bannerOrder.Contains(key)) _bannerOrder.Add(key);
             _bannerMap[key] = b;
             RenderBanners();
+        }
+
+        /// <summary>"Don't show again": hides the known issue and any banner about it, for good, and redraws the issue lists.</summary>
+        private void HideNotice(string forever)
+        {
+            if (Settings.Current.Hide(forever)) Settings.Current.Save();
+            foreach (var k in _bannerMap.Where(kv => kv.Value.ForeverKey == forever).Select(kv => kv.Key).ToList()) RemoveBanner(k);
+            RebuildIssueLists();
+        }
+
+        private void ShowNoticesAgain(IEnumerable<string> keys)
+        {
+            Settings.Current.Unhide(keys);
+            Settings.Current.Save();
+            if (_facts != null) ApplyHyperXWarning(_facts);
+            RebuildIssueLists();
+        }
+
+        private void RebuildIssueLists()
+        {
+            if (_facts == null) return;
+            foreach (var vm in _games) BuildIssues(vm, _facts);
         }
 
         private void RemoveBanner(string key)

@@ -39,6 +39,8 @@ namespace Preflight.Core
     public sealed class KnownIssue
     {
         public string[] Games;
+        /// <summary>Remembered when the player says "don't show again" (a reworded issue shows again).</summary>
+        public string Key => "issue:" + string.Join(",", Games) + "|" + Title;
         public string Title;
         public IssueFix Fix;
         public string Who;                 // which setups it affects
