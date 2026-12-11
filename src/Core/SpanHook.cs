@@ -165,13 +165,14 @@ namespace Preflight.Core
         /// <summary>
         /// Waits until the game draws a picture as wide as the row. A game that keeps one monitor's size while its window
         /// is stretched over three looks stretched and gets the mouse wrong (Wreckfest 2, December 2026), so the window stays
-        /// as the game made it until then, and the player is told once what to pick. Returns false if the game closed first.
-        /// When the log shows no picture after a minute (the helper did not load), it stops waiting and returns true.
+        /// as the game made it until then, and the player is told once what to pick. Returns false if this process ended first.
+        /// Nothing is spread without a wide picture: a game that stopped on an error box, or a helper that did not load,
+        /// leaves the window as it is (a one-monitor game, not a stretched one).
         /// </summary>
         public static bool WaitForWidePicture(string exeName, Process game, Rect target, string gameName, string pickHint, CancellationToken ct, Action<string> say)
         {
             var log = LogFile(exeName);
-            var since = DateTime.Now; bool told = false;
+            var since = DateTime.Now; bool told = false, toldNone = false;
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
@@ -179,9 +180,13 @@ namespace Preflight.Core
                 var pic = LatestPicture(ReadLog(log));
                 if (pic == null)
                 {
-                    if ((DateTime.Now - since).TotalSeconds < 60) continue;
-                    Log.Warn($"{gameName}: the helper logged no picture size in a minute; spreading the window anyway.");
-                    return true;
+                    if (!toldNone && (DateTime.Now - since).TotalSeconds >= 60)
+                    {
+                        toldNone = true;
+                        say($"{gameName} hasn't drawn a picture through the Triple screen helper yet (an error box, or the helper didn't load), " +
+                            "so its window stays where it is. Today's helper log is span-" + Path.GetFileNameWithoutExtension(exeName) + ".log in Preflight's logs.");
+                    }
+                    continue;
                 }
                 if (pic.Value.w >= target.Width * 0.95)
                 {

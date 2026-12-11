@@ -283,6 +283,10 @@ namespace Preflight.Core
                         !SpanHook.WaitForWidePicture(SpanHook.ActiveExe, proc, plan.Target, g.Name,
                                                      string.Format(narrowHint, $"{plan.Target.Width}x{plan.Target.Height}"), ct, Say))
                     {
+                        // The game may go on in another process of the same name (it restarts itself, or shows an error box
+                        // from a second copy): follow that one, and put things back only once none is left.
+                        Thread.Sleep(1500);
+                        if (WindowSpan.AnyRunning(g.Processes)) { Log.Info($"{g.Name}: process {proc.Id} ended, another one is running; following it."); continue; }
                         Say($"{g.Name} closed.");
                         break;
                     }

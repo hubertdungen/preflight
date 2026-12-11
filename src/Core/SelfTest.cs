@@ -902,7 +902,7 @@ namespace Preflight.Core
                 var d = g.InstallDir();
                 return "ok; Wreckfest 2 here: " + (d == null ? "not installed" : File.Exists(Path.Combine(d, CarGames.Wreckfest2Exe)) ? "found" : "no Wreckfest2.exe");
             });
-            Check("Wreckfest 2 triple: settings.conf swapped with the row's size and put back, window spread only once the picture is wide (temp folder)", () =>
+            Check("Wreckfest 2 triple: settings.conf never edited, the game's own triple file kept and put back, window spread only once the picture is wide (temp folder)", () =>
             {
                 Assert(Encoding.ASCII.GetString(SpanHook.Embedded()).Contains("picture now %ux%u"), "embedded helper does not log the picture size");
                 // the picture size from the helper's log: creation, "picture now" and the fps line; the last one counts
@@ -930,7 +930,7 @@ namespace Preflight.Core
                 Assert(Wreckfest2Settings.GetSize(new byte[40]) == null && Wreckfest2Settings.GetSize(Encoding.ASCII.GetBytes("1234fnoc" + new string('\x7F', 40))) == null, "a foreign file taken for settings");
                 var real = Wreckfest2Settings.DefaultFile;
                 var realSize = File.Exists(real) ? Wreckfest2Settings.GetSize(File.ReadAllBytes(real))?.ToString() ?? "layout not recognised" : "no settings.conf";
-                Assert(realSize != "layout not recognised", "this PC's settings.conf has a layout Preflight doesn't know: the size would not be written");
+                // only read, for the log: a new layout after a game update changes nothing else
 
                 var dir = Path.Combine(Path.GetTempPath(), "preflight-wf2conf-test-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
                 try
@@ -940,30 +940,32 @@ namespace Preflight.Core
                     File.WriteAllBytes(conf, normalBytes);
                     var span = new WreckfestSpan(CarGames.Wreckfest2Exe, WreckfestSpan.Wreckfest2FirstTime, () => conf) { TestExeDir = dir, TestSettingsFile = conf, TestStoreDir = store };
                     var target = new Rect(-2560, 0, 7680, 1440);
+                    var triple = Path.Combine(store, "wreckfest2-triple-settings.conf"); var aside = Path.Combine(store, "wreckfest2-normal-settings.conf");
+                    // first session: nothing saved yet, so the file stays exactly as it is (the game refuses an edited one)
                     span.ApplyWide(exe, target);
-                    Assert(Wreckfest2Settings.GetSize(File.ReadAllBytes(conf))?.ToString() == "7680x1440" && span.Note.Contains("set to 7680x1440"), "row's size not written: " + span.Note);
-                    var inGame = File.ReadAllBytes(conf); inGame[inGame.Length - 1] = 9; File.WriteAllBytes(conf, inGame);   // the player changes something in the session
+                    Assert(File.ReadAllBytes(conf).SequenceEqual(normalBytes) && File.ReadAllBytes(aside).SequenceEqual(normalBytes) && span.Note.Contains("kept aside"), "first session: file changed, or not kept aside: " + span.Note);
+                    var gameSaved = Conf(7680, 1440, 1); gameSaved[16] ^= 0x5A;   // the player picked the row's size; the game wrote its own file and check
+                    File.WriteAllBytes(conf, gameSaved);
                     span.Unprepare(exe);
-                    Assert(File.ReadAllBytes(conf).SequenceEqual(normalBytes), "normal settings not put back");
-                    Assert(File.ReadAllBytes(Path.Combine(store, "wreckfest2-triple-settings.conf")).SequenceEqual(inGame) && !File.Exists(Path.Combine(store, "wreckfest2-normal-settings.conf")), "triple copy not kept, or normal copy left");
+                    Assert(File.ReadAllBytes(conf).SequenceEqual(normalBytes) && !File.Exists(aside), "normal settings not put back");
+                    Assert(File.ReadAllBytes(triple).SequenceEqual(gameSaved), "what the game saved in the triple session not kept");
                     Assert(!File.Exists(Path.Combine(dir, SpanHook.IniName)) && !File.Exists(Path.Combine(dir, SpanHook.DllName)), "helper left behind");
+                    // second session: the game's own triple file goes in, byte for byte
                     span.ApplyWide(exe, target);
-                    Assert(File.ReadAllBytes(conf).SequenceEqual(inGame) && span.Note.Contains("from last time"), "the last triple choice not used");
+                    Assert(File.ReadAllBytes(conf).SequenceEqual(gameSaved) && span.Note.Contains("last Triple screen session"), "the game's triple file not used: " + span.Note);
                     span.Unprepare(exe);
-                    Assert(File.ReadAllBytes(conf).SequenceEqual(normalBytes), "normal settings not put back (second session)");
+                    Assert(File.ReadAllBytes(conf).SequenceEqual(normalBytes) && File.ReadAllBytes(triple).SequenceEqual(gameSaved), "second session: normal not back, or triple copy changed");
+                    // a session in which the game saved nothing keeps no copy of Preflight's own making
+                    File.Delete(triple);
+                    span.ApplyWide(exe, target); span.Unprepare(exe);
+                    Assert(!File.Exists(triple) && File.ReadAllBytes(conf).SequenceEqual(normalBytes), "a triple copy kept although the game saved nothing");
                     // a session that was never put back (crash before the tidy-up): the first normal copy stays the normal one
+                    File.WriteAllBytes(triple, gameSaved);
                     span.ApplyWide(exe, target);
                     span.ApplyWide(exe, target);
-                    Assert(File.ReadAllBytes(Path.Combine(store, "wreckfest2-normal-settings.conf")).SequenceEqual(normalBytes), "triple file taken for the normal one");
+                    Assert(File.ReadAllBytes(aside).SequenceEqual(normalBytes), "triple file taken for the normal one");
                     span.Unprepare(exe);
                     Assert(File.ReadAllBytes(conf).SequenceEqual(normalBytes), "normal settings not put back after a crash");
-                    // a layout Preflight doesn't know: swapped and put back, never edited
-                    var foreign = Encoding.ASCII.GetBytes("not the layout Preflight knows, 2560 1440");
-                    File.WriteAllBytes(conf, foreign); File.Delete(Path.Combine(store, "wreckfest2-triple-settings.conf"));
-                    span.ApplyWide(exe, target);
-                    Assert(File.ReadAllBytes(conf).SequenceEqual(foreign) && span.Note.Contains("could not find the size"), "unknown layout edited");
-                    span.Unprepare(exe);
-                    Assert(File.ReadAllBytes(conf).SequenceEqual(foreign), "unknown layout not put back");
                 }
                 finally { Directory.Delete(dir, true); }
                 return "ok; this PC's settings.conf: " + realSize + " (read only)";

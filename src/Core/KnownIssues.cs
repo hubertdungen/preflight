@@ -296,8 +296,8 @@ namespace Preflight.Core
             I("wreckfest-2", IssueFix.Fixes, "Triple screen: picture stretched, and menu clicks land in the wrong place")
                 .Hits("Triple screen sessions with Preflight up to 0.6.4 (seen here, December 2026).")
                 .Now("The game draws the size picked in its own settings (2560x1440 here) and keeps it when its window is made wider, so Windows stretched that picture over three monitors and the mouse no longer matched it.")
-                .Does("Preflight swaps in its own copy of the game's settings.conf with the row's size for the session (your normal one comes back when you quit), and spreads the window only once the game really draws that wide. Until then the window stays on the centre monitor, where the menu works.")
-                .Do("If the window stays on the centre monitor: in the game's settings pick 7680x1440 (the row's size) and Windowed. The window spreads by itself, and Preflight keeps that choice for Triple screen sessions only.",
+                .Does("Preflight spreads the window only once the game really draws the row's width; until then it stays on the centre monitor, where the menu works. It keeps your normal settings.conf aside during the session and keeps what the game saves there for the next Triple screen session, so you pick the size once. It never edits that file: the game checks it and refuses an edited one.")
+                .Do("The first time, in the game's settings: pick 7680x1440 (the row's size) and Windowed. The window spreads by itself, and Preflight keeps that choice for Triple screen sessions only.",
                     "Then, in the game's Triple Screen menu: monitor width, bezels and side angle, and HUD on centre monitor only."),
             I("wreckfest-2", IssueFix.Steps, "Steering works one way only (can't turn left, or 0% sits off-centre)")
                 .Hits("Wheels the game has no ready-made bindings for: MOZA R3 to R21, Simagic and others. Seen here on a MOZA R5.")
