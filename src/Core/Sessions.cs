@@ -278,6 +278,14 @@ namespace Preflight.Core
                     if (guard != null && first != null && first.Width < plan.Target.Width * 0.6)
                         Say($"{g.Name} opened at {first.Width}x{first.Height}, the launcher's own size: it read its settings before Preflight could put " +
                             $"{plan.Target.Width}x{plan.Target.Height} back. If the picture looks stretched, go back to the launcher and press Drive again.");
+                    var narrowHint = g.Wide?.NarrowPictureHint;
+                    if (narrowHint != null && SpanHook.ActiveExe != null &&
+                        !SpanHook.WaitForWidePicture(SpanHook.ActiveExe, proc, plan.Target, g.Name,
+                                                     string.Format(narrowHint, $"{plan.Target.Width}x{plan.Target.Height}"), ct, Say))
+                    {
+                        Say($"{g.Name} closed.");
+                        break;
+                    }
                     Say($"Found {proc.ProcessName}. Spreading its window to {plan.Target}…");
                     hwnd = WindowSpan.Stabilize(proc, hwnd, plan.Target, 45, 25, ct, Say);
                     Say($"{g.Name} spans {plan.Target.Width}x{plan.Target.Height}. " + (g.Id == "snowrunner"

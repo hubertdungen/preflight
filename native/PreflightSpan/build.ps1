@@ -7,10 +7,17 @@ New-Item -ItemType Directory -Force $out | Out-Null
 $out = (Resolve-Path $out).Path
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-$vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-if (-not $vs) { throw 'Visual Studio C++ tools not found.' }
-$vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
-$env:Path = (Split-Path $vswhere) + ';' + $env:Path   # vcvars64.bat looks for vswhere.exe on PATH
+if (Test-Path $vswhere) {
+    $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (-not $vs) { throw 'Visual Studio C++ tools not found.' }
+    $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+    $env:Path = (Split-Path $vswhere) + ';' + $env:Path   # vcvars64.bat looks for vswhere.exe on PATH
+} else {
+    # Some installs have no vswhere.exe: look for vcvars64.bat itself (its "vswhere not recognized" line is harmless).
+    $vcvars = Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio", "${env:ProgramFiles(x86)}\Microsoft Visual Studio" -Recurse -Filter vcvars64.bat -Depth 6 -ErrorAction SilentlyContinue |
+              Select-Object -First 1 -ExpandProperty FullName
+    if (-not $vcvars) { throw 'Visual Studio C++ tools not found.' }
+}
 
 $obj = Join-Path $env:TEMP 'preflight-span-build'
 New-Item -ItemType Directory -Force $obj | Out-Null

@@ -31,6 +31,7 @@ namespace Preflight.Core
                 throw new InvalidOperationException($"Another mod already uses {DllName} in the game folder (often an ASI loader). " +
                                                     "Preflight left it alone, so the picture stays stretched.");
             DeleteOld(exeDir);
+            try { File.Delete(LogFile(exeName)); } catch { }   // so no line of an earlier session is read for this one
             var bytes = Embedded();
             var target = viaLoader ? Path.Combine(exeDir, AsiName) : dll;
             if (!File.Exists(target) || !File.ReadAllBytes(target).SequenceEqual(bytes)) File.WriteAllBytes(target, bytes);
@@ -98,18 +99,13 @@ namespace Preflight.Core
         /// </summary>
         public static void WatchFps(string exeName, Process game, string gameName, Action<string> say, CancellationToken ct)
         {
-            var log = Path.Combine(Paths.Logs, "span-" + Path.GetFileNameWithoutExtension(exeName) + ".log");
+            var log = LogFile(exeName);
             int seen = 0, low = 0; bool warnedMem = false, warnedFps = false;
             while (!ct.IsCancellationRequested && !(warnedMem && warnedFps))
             {
                 try { if (game.WaitForExit(10000)) return; } catch { return; }
-                string[] lines;
-                try
-                {
-                    using (var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                    using (var r = new StreamReader(fs)) lines = r.ReadToEnd().Split('\n');
-                }
-                catch { continue; }
+                var lines = ReadLog(log);
+                if (lines == null) continue;
                 for (; seen < lines.Length - 1; seen++)   // the last piece is empty or a line still being written
                 {
                     var m = FpsLine.Match(lines[seen]);
@@ -132,6 +128,72 @@ namespace Preflight.Core
                             "anti-aliasing (MSAA or supersampling cost the most; TAA or FXAA are light), then shadows, grass and view distance.");
                         Log.Warn($"{gameName}: low frame rate ({lines[seen].Trim()}).");
                     }
+                }
+            }
+        }
+
+        /// <summary>The helper's log for one exe (it starts a new one each time the game starts).</summary>
+        public static string LogFile(string exeName) => Path.Combine(Paths.Logs, "span-" + Path.GetFileNameWithoutExtension(exeName) + ".log");
+
+        /// <summary>The log's lines, read while the game still writes it; null when there is none yet.</summary>
+        private static string[] ReadLog(string log)
+        {
+            try
+            {
+                using (var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var r = new StreamReader(fs)) return r.ReadToEnd().Split('\n');
+            }
+            catch { return null; }
+        }
+
+        // "picture now WxH" (right after the game creates or resizes its picture) and the fps line's "picture WxH"
+        private static readonly System.Text.RegularExpressions.Regex PictureLine = new System.Text.RegularExpressions.Regex(
+            @"\] (?:picture now|[\d.]+ fps over .*?picture) (\d+)x(\d+)");
+
+        /// <summary>The size the game drew last, from the helper's log lines; null when it hasn't drawn yet.</summary>
+        public static (int w, int h)? LatestPicture(string[] lines)
+        {
+            if (lines == null) return null;
+            for (int i = lines.Length - 1; i >= 0; i--)
+            {
+                var m = PictureLine.Match(lines[i]);
+                if (m.Success) return (int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value));
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Waits until the game draws a picture as wide as the row. A game that keeps one monitor's size while its window
+        /// is stretched over three looks stretched and gets the mouse wrong (Wreckfest 2, December 2026), so the window stays
+        /// as the game made it until then, and the player is told once what to pick. Returns false if the game closed first.
+        /// When the log shows no picture after a minute (the helper did not load), it stops waiting and returns true.
+        /// </summary>
+        public static bool WaitForWidePicture(string exeName, Process game, Rect target, string gameName, string pickHint, CancellationToken ct, Action<string> say)
+        {
+            var log = LogFile(exeName);
+            var since = DateTime.Now; bool told = false;
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                try { if (game.WaitForExit(500)) return false; } catch { return false; }
+                var pic = LatestPicture(ReadLog(log));
+                if (pic == null)
+                {
+                    if ((DateTime.Now - since).TotalSeconds < 60) continue;
+                    Log.Warn($"{gameName}: the helper logged no picture size in a minute; spreading the window anyway.");
+                    return true;
+                }
+                if (pic.Value.w >= target.Width * 0.95)
+                {
+                    if (told) say($"{gameName} now draws {pic.Value.w}x{pic.Value.h}: spreading its window over the monitors.");
+                    return true;
+                }
+                if (!told)
+                {
+                    told = true;
+                    say($"{gameName} draws {pic.Value.w}x{pic.Value.h}, one monitor's worth. Stretched over three monitors that picture looks wrong " +
+                        $"and puts the mouse off, so the window stays where the game put it for now. {pickHint} The window spreads over the three " +
+                        $"monitors by itself as soon as the game draws {target.Width}x{target.Height}.");
                 }
             }
         }

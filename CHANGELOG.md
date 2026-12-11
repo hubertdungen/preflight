@@ -36,6 +36,22 @@
     binding starts as its centre, so centre the wheel before Steering Right
     and again before Steering Left. Confirmed on a MOZA R5.
   - Not yet tried in game.
+- **Wreckfest 2 triple screen: no more stretched picture.** In the first try
+  the game kept drawing 2560x1421, the size picked in its own settings, while
+  Preflight had made its window 7680x1440: Windows stretched the picture over
+  three monitors and menu clicks landed in the wrong place. Now:
+  - Preflight swaps in its own copy of `%LOCALAPPDATA%\Wreckfest 2\settings.conf`
+    for the session, with the row's size written in (the size sits after three
+    length-prefixed strings; a file with another layout is left as it is).
+    The normal file comes back when you quit, even after a crash, and what you
+    chose during the session is kept for the next Triple screen session.
+  - The window is spread only once the game really draws the row's width. The
+    PreflightSpan helper now logs the size it reads back from the swap chain
+    after each creation or resize (`picture now WxH`), and Preflight reads that
+    line. Until then the window stays on the centre monitor, where the menu
+    works, and Preflight says what to pick. Wreckfest waits the same way.
+  - Known issue added. Whether the game accepts the edited file is not yet
+    tried in game; if it doesn't, picking the size once in its settings works.
 - **Camera mods for Wreckfest and Wreckfest 2:** with head tracking switched on,
   Preflight installs itsloopyo's camera mod (Wreckfest 0.2.0, Wreckfest 2
   0.2.2) before the game starts: Ultimate ASI Loader as `version.dll` plus the

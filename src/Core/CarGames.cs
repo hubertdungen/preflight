@@ -175,18 +175,75 @@ namespace Preflight.Core
     }
 
     /// <summary>
-    /// Wreckfest keeps its settings in a binary file and only offers the sizes Windows reports for a monitor. For a Triple
-    /// screen session Preflight writes nothing there: the PreflightSpan helper makes the exe see one monitor as
-    /// wide as the row, the player picks that size (Windowed) in the game once, and Preflight spreads the window.
+    /// Wreckfest 2's display settings: %LOCALAPPDATA%\Wreckfest 2\settings.conf, a small binary file. After a 22-byte
+    /// header ("fnoc", a version, 6 bytes Preflight leaves alone) come three length-prefixed strings (hardware id,
+    /// display, graphics card) and then the size the game draws, as two 32-bit numbers. Read from the file itself
+    /// (December 2026); anything that doesn't match that layout is left as it is.
+    /// </summary>
+    public static class Wreckfest2Settings
+    {
+        public static string DefaultFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wreckfest 2", "settings.conf");
+
+        /// <summary>Where the size sits in the file, or -1 when the file doesn't have the layout above.</summary>
+        public static int SizeOffset(byte[] b)
+        {
+            if (b == null || b.Length < 0x20 || Encoding.ASCII.GetString(b, 4, 4) != "fnoc") return -1;
+            int p = 0x16;
+            for (int s = 0; s < 3; s++)
+            {
+                if (p + 4 > b.Length) return -1;
+                int n = BitConverter.ToInt32(b, p);
+                if (n < 0 || n > 512 || p + 4 + n > b.Length) return -1;
+                p += 4 + n;
+            }
+            if (p + 8 > b.Length) return -1;
+            int w = BitConverter.ToInt32(b, p), h = BitConverter.ToInt32(b, p + 4);
+            return w >= 320 && w <= 32768 && h >= 200 && h <= 16384 ? p : -1;
+        }
+
+        public static Size? GetSize(byte[] b)
+        {
+            int p = SizeOffset(b);
+            return p < 0 ? (Size?)null : new Size(BitConverter.ToInt32(b, p), BitConverter.ToInt32(b, p + 4));
+        }
+
+        public static bool SetSize(byte[] b, int w, int h)
+        {
+            int p = SizeOffset(b);
+            if (p < 0) return false;
+            BitConverter.GetBytes(w).CopyTo(b, p);
+            BitConverter.GetBytes(h).CopyTo(b, p + 4);
+            return true;
+        }
+
+        public struct Size
+        {
+            public int W, H;
+            public Size(int w, int h) { W = w; H = h; }
+            public override string ToString() => $"{W}x{H}";
+        }
+    }
+
+    /// <summary>
+    /// Wreckfest and Wreckfest 2 only offer the sizes Windows reports for a monitor, and draw the size picked in the game.
+    /// For a Triple screen session the PreflightSpan helper makes the exe see one monitor as wide as the row. For Wreckfest 2
+    /// Preflight also swaps in its own copy of settings.conf with the row's size (the player's choice from the last triple
+    /// session, if there was one) and puts the normal file back afterwards, so playing without Preflight stays as it was.
+    /// The window is spread only once the game draws that wide (see <see cref="ConfigAdapter.NarrowPictureHint"/>).
     /// </summary>
     public sealed class WreckfestSpan : ConfigAdapter
     {
         private readonly string _exe, _firstTime;
+        private readonly Func<string> _settings;
         /// <param name="exe">The game's exe, in its install folder.</param>
         /// <param name="firstTime">What to set in the game once; {0} is the row's size.</param>
-        public WreckfestSpan(string exe = CarGames.WreckfestExe, string firstTime = WreckfestFirstTime) { _exe = exe; _firstTime = firstTime; }
+        /// <param name="settings">The game's own display settings file, swapped for a triple copy during the session (null: none).</param>
+        public WreckfestSpan(string exe = CarGames.WreckfestExe, string firstTime = WreckfestFirstTime, Func<string> settings = null)
+        { _exe = exe; _firstTime = firstTime; _settings = settings; }
         public const string WreckfestFirstTime = "The first time, pick {0} and Windowed in Options › Display, and turn off Vignetting in Options › Graphics, or the side screens go dark.";
-        public const string Wreckfest2FirstTime = "The first time, pick {0} and Windowed in the main menu's settings. If a Triple Screen menu shows up there, set the monitor width, bezels and side angle, and turn on HUD on centre monitor only. Since Content Update 10 the servers check for modified game clients, and whether this helper counts is unknown: try it offline first.";
+        public const string Wreckfest2FirstTime = "If the game still draws one monitor's size, its window stays on the centre monitor until you pick {0} and Windowed in the game's settings; then it spreads by itself. In the game's Triple Screen menu, set the monitor width, bezels and side angle, and turn on HUD on centre monitor only. Since Content Update 10 the servers check for modified game clients, and whether this helper counts is unknown: try it offline first.";
+        public override string NarrowPictureHint => "In the game's settings, pick {0} and Windowed." +
+            (_settings != null ? " Preflight keeps that choice for Triple screen sessions only." : "");
         public override string Describe => _exe;
         public override string MissingHint => $"{_exe} was not found in the game folder.";
         public override string FindFile(GameDef g)
@@ -204,8 +261,11 @@ namespace Preflight.Core
         {
             try
             {
-                Note = SpanHook.Install(Path.GetDirectoryName(file), _exe, target) + " " +
-                       string.Format(_firstTime, $"{target.Width}x{target.Height}");
+                var placed = SpanHook.Install(Path.GetDirectoryName(file), _exe, target);
+                string swapped = null;
+                try { swapped = SwapIn(target); }
+                catch (Exception ex) { Log.Warn($"{Path.GetFileName(SettingsFile)}: not swapped ({ex.Message})."); }
+                Note = placed + (swapped != null ? " " + swapped : "") + " " + string.Format(_firstTime, $"{target.Width}x{target.Height}");
             }
             catch (Exception ex)
             {
@@ -213,10 +273,58 @@ namespace Preflight.Core
                 Log.Warn("PreflightSpan: " + ex.Message);
             }
         }
-        public override void Unprepare(string file) => SpanHook.Remove(file == null ? null : Path.GetDirectoryName(file));
+
+        public override void Unprepare(string file)
+        {
+            try { SwapOut(); }
+            catch (Exception ex) { Log.Error($"Could not put {Path.GetFileName(SettingsFile)} back: {ex.Message} (the normal copy is kept in {Store("normal")})."); }
+            SpanHook.Remove(file == null ? null : Path.GetDirectoryName(file));
+        }
+
+        private string SettingsFile => TestSettingsFile ?? _settings?.Invoke();
+        private string Store(string kind) =>
+            Path.Combine(TestStoreDir ?? Paths.Root, Path.GetFileNameWithoutExtension(_exe).ToLowerInvariant() + "-" + kind + "-settings.conf");
+
+        /// <summary>
+        /// Puts the triple copy of the game's settings in place for the session, with the row's size in it. The normal
+        /// file is kept aside first (a copy already aside means the last session was never put back: that one stays).
+        /// </summary>
+        private string SwapIn(Rect t)
+        {
+            var file = SettingsFile;
+            if (file == null || !File.Exists(file)) return null;
+            string normal = Store("normal"), triple = Store("triple");
+            Directory.CreateDirectory(Path.GetDirectoryName(normal));
+            if (!File.Exists(normal)) File.Copy(file, normal);
+            bool fromLast = File.Exists(triple);
+            var bytes = File.ReadAllBytes(fromLast ? triple : normal);
+            var was = Wreckfest2Settings.GetSize(bytes);
+            bool sized = was != null && (was.Value.W != t.Width || was.Value.H != t.Height) && Wreckfest2Settings.SetSize(bytes, t.Width, t.Height);
+            File.WriteAllBytes(file, bytes);
+            var name = Path.GetFileName(file);
+            Log.Info($"{name}: {(fromLast ? "the triple copy from last time" : "a copy of the normal file")} in place" +
+                     (sized ? $", size {was} -> {t.Width}x{t.Height}" : was == null ? ", size not found (layout unknown), left as it is" : $", already {was}") + ".");
+            if (was == null) return $"{name}: Preflight swaps in a copy for the session but could not find the size in it, so it is left as it is (the normal file comes back when you quit).";
+            return (fromLast ? $"Your Triple screen display settings from last time are in place ({name})" : $"{name} set to {t.Width}x{t.Height} for this session")
+                   + ": the normal one comes back when you quit.";
+        }
+
+        /// <summary>Keeps what the game saved during the session as the triple copy, and puts the normal file back.</summary>
+        private void SwapOut()
+        {
+            var file = SettingsFile;
+            string normal = Store("normal"), triple = Store("triple");
+            if (file == null || !File.Exists(normal)) return;
+            if (File.Exists(file)) File.Copy(file, triple, true);
+            File.Copy(normal, file, true);
+            File.Delete(normal);
+            Log.Info($"{Path.GetFileName(file)}: normal settings back; the Triple screen copy is kept for next time.");
+        }
 
         /// <summary>Self-test only: a temporary folder standing in for the game folder.</summary>
         public string TestExeDir;
+        /// <summary>Self-test only: stand-ins for the game's settings file and for Preflight's own folder.</summary>
+        public string TestSettingsFile, TestStoreDir;
     }
 
     /// <summary>

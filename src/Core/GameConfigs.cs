@@ -53,6 +53,13 @@ namespace Preflight.Core
         /// <summary>The game's launcher writes its own values over ours while it stays open (Assetto Corsa): guard the file.</summary>
         public virtual bool LauncherRewrites => false;
 
+        /// <summary>
+        /// For a game drawn wide by the PreflightSpan helper whose own setting decides the size it draws: what to pick
+        /// in the game ({0} = the row's size). Preflight then spreads the window only once the game draws that wide
+        /// (a one-monitor picture stretched over three looks wrong and puts the mouse off). Null: spread at once.
+        /// </summary>
+        public virtual string NarrowPictureHint => null;
+
         /// <summary>True when the file holds every wide value.</summary>
         public bool IsWide(string file, Rect target)
         {

@@ -310,7 +310,7 @@ namespace Preflight.Core
                     Detect = () => Steam.GameDir(1203190), Processes = new[] { "Wreckfest2" },
                     PlayNormal = g => Steam.Run(1203190), LaunchHint = g => "If Steam asks how to start it, pick the first option (the game, not Change Settings or the editor).",
                     Wheel = Wheels.Wreckfest2(), Tracking = HeadTrack.CameraMod,
-                    Wide = new WreckfestSpan(CarGames.Wreckfest2Exe, WreckfestSpan.Wreckfest2FirstTime),
+                    Wide = new WreckfestSpan(CarGames.Wreckfest2Exe, WreckfestSpan.Wreckfest2FirstTime, () => Wreckfest2Settings.DefaultFile),
                     Modes = { Play(), Triple(ModeKind.HubTriple, null, true,
                         "Without Surround, Windows reports each monitor on its own, so Preflight puts its small helper (version.dll) next to Wreckfest2.exe for this session: the game sees one monitor as wide as your row. The first time, pick that size and Windowed in the main menu's settings. The game has a Triple Screen menu (three projections, HUD on the centre screen) that may show up at that width: if it does, fill in your monitors; if not, it's one wide view. The helper is removed when you quit. Content Update 10 made the servers check for modified game clients, and whether the helper counts is unknown: try it offline first.", experimental: true) },
                     Notes = "Early access. No anti-cheat in the game itself; since Content Update 10 the servers check for modified clients. Head tracking: switch it on and Preflight installs the community camera mod (" + CarGames.Wreckfest2HeadTracking + ") from a checked release; the Triple screen helper then goes in through the mod's loader, so both work together. Untested in game.",

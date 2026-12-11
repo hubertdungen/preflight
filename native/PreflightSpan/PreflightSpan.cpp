@@ -429,6 +429,16 @@ static HRESULT STDMETHODCALLTYPE Hk_OutFind1(IDXGIOutput1* o, const DXGI_MODE_DE
 }
 
 static volatile LONG g_resizeLogs;
+static volatile LONG g_pictureLogs;
+
+// The size the game really draws, read back from the swap chain (a resize with 0x0 means "the window's size").
+// Preflight reads this line and spreads the window only once the picture is as wide as the row.
+static void LogPicture(IDXGISwapChain* sc)
+{
+    DXGI_SWAP_CHAIN_DESC d = {};
+    if (InterlockedIncrement(&g_pictureLogs) <= 200 && SUCCEEDED(sc->GetDesc(&d)))
+        Log("picture now %ux%u", d.BufferDesc.Width, d.BufferDesc.Height);
+}
 
 static HRESULT STDMETHODCALLTYPE Hk_SetFullscreen(IDXGISwapChain* sc, BOOL full, IDXGIOutput* target)
 {
@@ -440,7 +450,9 @@ static HRESULT STDMETHODCALLTYPE Hk_ResizeBuffers(IDXGISwapChain* sc, UINT count
 {
     if (InterlockedIncrement(&g_resizeLogs) <= 40) Log("ResizeBuffers %ux%u%s", w, h, g.forceSwapChain ? " (forced to the span)" : "");
     if (g.forceSwapChain) { w = W(); h = H(); }
-    return R_ResizeBuffers(sc, count, w, h, f, flags);
+    HRESULT hr = R_ResizeBuffers(sc, count, w, h, f, flags);
+    if (SUCCEEDED(hr)) LogPicture(sc);
+    return hr;
 }
 
 static HRESULT STDMETHODCALLTYPE Hk_ResizeTarget(IDXGISwapChain* sc, const DXGI_MODE_DESC* m)
@@ -518,7 +530,7 @@ static HRESULT STDMETHODCALLTYPE Hk_CreateSwapChain(IDXGIFactory* f, IUnknown* d
         if (g.forceSwapChain) { copy = *d; copy.BufferDesc.Width = W(); copy.BufferDesc.Height = H(); d = &copy; Log("  forced to %dx%d", W(), H()); }
     }
     HRESULT hr = R_CreateSwapChain(f, dev, d, sc);
-    if (SUCCEEDED(hr) && sc && *sc) HookSwapChain(*sc);
+    if (SUCCEEDED(hr) && sc && *sc) { HookSwapChain(*sc); LogPicture(*sc); }
     else Log("  failed 0x%08lx", hr);
     return hr;
 }
@@ -533,7 +545,7 @@ static HRESULT STDMETHODCALLTYPE Hk_CreateSwapChainForHwnd(IDXGIFactory2* f, IUn
         if (g.forceSwapChain) { copy = *d; copy.Width = W(); copy.Height = H(); d = &copy; Log("  forced to %dx%d", W(), H()); }
     }
     HRESULT hr = R_CreateSwapChainForHwnd(f, dev, hwnd, d, fs, only, sc);
-    if (SUCCEEDED(hr) && sc && *sc) HookSwapChain(*sc);
+    if (SUCCEEDED(hr) && sc && *sc) { HookSwapChain(*sc); LogPicture(*sc); }
     else Log("  failed 0x%08lx", hr);
     return hr;
 }
