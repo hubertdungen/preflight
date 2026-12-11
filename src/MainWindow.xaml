@@ -275,13 +275,15 @@
                             <TextBlock x:Name="TrackText" Text="OpenTrack" FontSize="12"/>
                         </StackPanel>
                     </Button>
-                    <Border x:Name="HidChip" Style="{StaticResource Chip}">
+                    <Button x:Name="HidChip" Style="{StaticResource ChipButton}" Click="Controllers_Click">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse x:Name="HidDot" Width="7" Height="7" Fill="{DynamicResource Subtle}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource Icons}" Margin="0,1,7,0" Foreground="{DynamicResource Muted}"/>
                             <TextBlock x:Name="HidText" Text="Controllers" FontSize="12"/>
+                            <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Icons}" FontSize="9" Margin="8,2,0,0" Foreground="{DynamicResource Subtle}"/>
                         </StackPanel>
-                    </Border>
+                        <Button.ContextMenu><ContextMenu x:Name="ControllersMenu"/></Button.ContextMenu>
+                    </Button>
                 </StackPanel>
             </DockPanel>
         </Border>

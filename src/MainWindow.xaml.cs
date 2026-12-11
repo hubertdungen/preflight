@@ -222,7 +222,8 @@ namespace Preflight
             HidDot.Fill = f.HidActive == true ? Palette.Warn : shown.Count > 0 ? Palette.Good : Palette.Muted;
             HidChip.ToolTip = (shown.Count > 0 ? "Connected now:\n" + string.Join("\n", shown.Select(d => $"•  {d.Name}  ({d.KindLabel})")) : "No game controllers connected.")
                               + "\n\nPreflight notices controllers as soon as you plug them in."
-                              + "\nHidHide: " + (!f.HidInstalled ? "not installed (only the SB2 HOTAS bridge needs it)" : f.HidActive == true ? "hiding controllers from games" : "installed, not hiding");
+                              + "\nHidHide: " + (!f.HidInstalled ? "not installed (only the SB2 HOTAS bridge needs it)" : f.HidActive == true ? "hiding controllers from games" : "installed, not hiding")
+                              + "\n\nClick: open your controllers' apps (Pit House, G HUB, X56, TARGET, VKB, VIRPIL…).";
 
             // ---- banners ----
             if (f.Recovery != null && !_busy)
@@ -517,7 +518,7 @@ namespace Preflight
                 foreach (var brand in bases.Select(b => b.Brand).Distinct())
                 {
                     var app = Wheels.Software(brand);
-                    if (app != null) vm.Actions.Add(new ActionVM("\uE713", app.Name, "Rotation, force feedback and firmware for your wheel.", () => Shell.Open(app.Exe)));
+                    if (app != null) vm.Actions.Add(new ActionVM("\uE713", app.Name, "Rotation, force feedback and firmware for your wheel.", () => OpenDeviceApp(app)));
                 }
                 vm.Actions.Add(new ActionVM("\uE7FC", "Game controllers", "Windows' own test page for the wheel's axes and buttons.", Wheels.OpenGameControllers));
                 if (installed)
@@ -1132,6 +1133,49 @@ namespace Preflight
 
         // ================= screens =================
 
+        /// <summary>The controllers chip: the apps that came with the wheel, pedals, stick or throttle, the ones for what is plugged in first.</summary>
+        private async void Controllers_Click(object sender, RoutedEventArgs e)
+        {
+            var connected = _facts?.Devices ?? new List<Device>();
+            var found = await Task.Run(() =>
+            {
+                try { return DeviceApps.Installed().Select(a => new { App = a, For = a.For(connected), a.Running }).ToList(); }
+                catch (Exception ex) { Log.Warn("Controller apps: " + ex.Message); return null; }
+            });
+
+            var menu = ControllersMenu;
+            menu.Items.Clear();
+            menu.Items.Add(MenuHeader("Controller apps"));
+            if (found == null || found.Count == 0)
+            {
+                var none = Item("", "No controller apps found", "Preflight looks for Pit House, G HUB, X56, TARGET, VKB, VIRPIL, WinWing, SimHub and more", () => { });
+                none.IsEnabled = false;
+                menu.Items.Add(none);
+            }
+            else
+                foreach (var x in found.OrderBy(x => x.For.Count > 0 ? 0 : x.Running ? 1 : 2))
+                {
+                    var a = x.App;
+                    var forWhat = string.Join(", ", x.For.Select(d => d.Name).Distinct());
+                    var note = (x.Running ? "Running · " : "") + (forWhat.Length > 0 ? "For your " + forWhat : a.What);
+                    var mi = Item("", a.Name, note, () => OpenDeviceApp(a), a.Exe);
+                    mi.ToolTip = a.What + "\n" + (a.Exe ?? a.Launch);
+                    menu.Items.Add(mi);
+                }
+            menu.Items.Add(new System.Windows.Controls.Separator());
+            menu.Items.Add(Item("", "Game controllers", "Windows' own test page for axes and buttons", Wheels.OpenGameControllers));
+
+            menu.PlacementTarget = HidChip;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            menu.IsOpen = true;
+        }
+
+        private void OpenDeviceApp(DeviceApp a)
+        {
+            try { DeviceApps.Open(a); }
+            catch (Exception ex) { Info($"{a.Name} did not open", ex.Message, DialogKind.Error); }
+        }
+
         private async void Screens_Click(object sender, RoutedEventArgs e)
         {
             var info = await Task.Run(() =>
@@ -1184,11 +1228,32 @@ namespace Preflight
             menu.IsOpen = true;
         }
 
+        /// <summary>A program's own icon for a menu (null when Windows has none for it).</summary>
+        private static System.Windows.Media.ImageSource ExeIcon(string exe)
+        {
+            try
+            {
+                if (!File.Exists(exe)) return null;
+                var info = new Native.SHFILEINFO();
+                if (Native.SHGetFileInfo(exe, 0, ref info, (uint)System.Runtime.InteropServices.Marshal.SizeOf(info), Native.SHGFI_ICON | Native.SHGFI_LARGEICON) == IntPtr.Zero || info.hIcon == IntPtr.Zero) return null;
+                try
+                {
+                    var src = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(info.hIcon, Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+                    src.Freeze();
+                    return src;
+                }
+                finally { Native.DestroyIcon(info.hIcon); }
+            }
+            catch { return null; }
+        }
+
         private static System.Windows.Controls.MenuItem Item(string glyph, string title, string note, Action click, string image = null)
         {
             var head = new System.Windows.Controls.StackPanel();
             var row = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
-            if (image != null)
+            var exeIcon = image != null && image.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? ExeIcon(image) : null;
+            if (exeIcon != null) row.Children.Add(new System.Windows.Controls.Image { Source = exeIcon, Width = 20, Height = 20, Margin = new Thickness(0, 0, 8, 0) });
+            else if (image != null && !image.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             {
                 try
                 {
@@ -1206,7 +1271,7 @@ namespace Preflight
                 t.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "Muted");
                 head.Children.Add(t);
             }
-            var mi = new System.Windows.Controls.MenuItem { Header = head, Tag = image != null ? "" : glyph };
+            var mi = new System.Windows.Controls.MenuItem { Header = head, Tag = row.Children.Count > 1 ? "" : glyph };
             mi.Click += (s, e) => { try { click(); } catch (Exception ex) { Log.Warn(ex.Message); } };
             return mi;
         }
@@ -1950,7 +2015,7 @@ namespace Preflight
 
         private async void Refresh_Click(object sender, RoutedEventArgs e)
         {
-            Tools.Forget();
+            Tools.Forget(); DeviceApps.Forget();
             var before = string.Join(",", _games.Select(g => g.Def.Id));
             GameCatalog.Reload();
             if (string.Join(",", GameCatalog.All.Select(g => g.Id)) != before) BuildLibrary();

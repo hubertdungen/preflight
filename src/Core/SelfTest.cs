@@ -484,6 +484,78 @@ namespace Preflight.Core
                 Assert(Json.Read<Settings>("{\"Theme\":\"dark\"}").HiddenNotices != null, "old settings.json without the list");
                 return $"{KnownIssues.All.Count} issues, each with its own key";
             });
+            Check("controller apps: who each is for, where Preflight looks, and what it opens (temp folder)", () =>
+            {
+                var names = DeviceApps.Known.Select(d => d.Name).ToList();
+                Assert(names.Distinct().Count() == names.Count, "two apps share a name");
+                foreach (var d in DeviceApps.Known)
+                {
+                    Assert(d.Paths.Length > 0 || d.Find != null || d.Shortcut != null || d.Listed != null, d.Name + ": nowhere to look");
+                    Assert(!string.IsNullOrWhiteSpace(d.What), d.Name + ": says nothing about what it is for");
+                    foreach (var re in new[] { d.Shortcut, d.Listed }.Where(r => r != null)) System.Text.RegularExpressions.Regex.IsMatch("", re);
+                }
+                Device Dev(string name, string vidPid, PadKind kind) => new Device { Name = name, VidPid = vidPid, Kind = kind };
+                DeviceApps.Def D(string n) => DeviceApps.Known.First(d => d.Name == n);
+                var x56 = Dev("X56 H.O.T.A.S. Stick", "VID_0738&PID_2221", PadKind.FlightStick);
+                var moza = Dev("MOZA R5 Base", "VID_346E&PID_0004", PadKind.Wheel);
+                var tmRudder = Dev("T.Flight Rudder Pedals", "VID_044F&PID_B679", PadKind.Rudder);
+                var tmWheel = Dev("Thrustmaster T248", "VID_044F&PID_B696", PadKind.Wheel);
+                Assert(D("X56 H.O.T.A.S. Profiler").Fits(x56) && !D("X56 H.O.T.A.S. Profiler").Fits(moza), "X56");
+                Assert(D("MOZA Pit House").Fits(moza) && !D("MOZA Pit House").Fits(x56), "Pit House");
+                Assert(D("Thrustmaster TARGET").Fits(tmRudder) && !D("Thrustmaster TARGET").Fits(tmWheel), "TARGET is for sticks, not wheels");
+                Assert(D("Thrustmaster Firmware Updater").Fits(tmWheel) && D("Thrustmaster Firmware Updater").Fits(tmRudder), "firmware");
+                Assert(DeviceApps.IsUninstaller(@"C:\x\unins000.exe") && DeviceApps.IsUninstaller(@"C:\x\MaintenanceTool.exe")
+                       && !DeviceApps.IsUninstaller(@"C:\x\TMFirmwareUpdater.exe") && !DeviceApps.IsUninstaller(@"C:\x\MOZA Pit House.exe"), "uninstallers");
+
+                var tmp = Path.Combine(Path.GetTempPath(), "preflight-apps-test-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    Directory.CreateDirectory(Path.Combine(tmp, "VKB 0.93")); Directory.CreateDirectory(Path.Combine(tmp, "other"));
+                    var old = Path.Combine(tmp, "VKB 0.93", "VKBDevCfg-C.exe"); File.WriteAllText(old, ""); File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-3));
+                    var newer = Path.Combine(tmp, "other", "VKBDevCfg-D.exe"); File.WriteAllText(newer, "");
+                    Assert(DeviceApps.Expand(Path.Combine(tmp, @"*\VKBDevCfg*.exe")) == newer, "the newest copy");
+                    Assert(DeviceApps.Expand(Path.Combine(tmp, @"VKB 0.93\VKBDevCfg-C.exe")) == old, "an exact path");
+                    Assert(DeviceApps.Expand(Path.Combine(tmp, @"missing*\x.exe")) == null && DeviceApps.Expand(@"%NoSuchVariableHere%\x.exe") == null, "nothing there");
+                    Environment.SetEnvironmentVariable("PREFLIGHT_TEST_APPS", tmp);
+                    Assert(DeviceApps.Expand(@"%PREFLIGHT_TEST_APPS%\other\VKBDevCfg-D.exe") == newer, "variables");
+
+                    var def = new DeviceApps.Def { Name = "Test", What = "t", Shortcut = @"(^|\\)Test App$", Listed = "^Test App", ExeName = "test.exe" };
+                    var exe = Path.Combine(tmp, "other", "test.exe"); File.WriteAllText(exe, "");
+                    var maint = Path.Combine(tmp, "MaintenanceTool.exe"); File.WriteAllText(maint, "");
+                    var lnk = Path.Combine(tmp, "Test App.lnk");
+                    var noLinks = new List<DeviceApps.Link>(); var noList = new List<GameCatalog.UninstallEntry>();
+                    var viaLink = DeviceApps.Detect(def, () => new List<DeviceApps.Link> {
+                        new DeviceApps.Link { Rel = @"Vendor\Uninstall Test App", Path = "u.lnk", Target = Path.Combine(tmp, "unins000.exe") },
+                        new DeviceApps.Link { Rel = @"Vendor\Test App", Path = lnk, Target = exe } }, () => noList);
+                    Assert(viaLink != null && viaLink.Exe == exe && viaLink.Launch == lnk, "Start menu shortcut");
+                    var viaList = DeviceApps.Detect(def, () => noLinks, () => new List<GameCatalog.UninstallEntry> { new GameCatalog.UninstallEntry { Name = "Test App 1.0", Location = Path.Combine(tmp, "other"), Icon = maint } });
+                    Assert(viaList != null && viaList.Exe == exe && viaList.Launch == exe, "installed programs");
+                    Assert(DeviceApps.Detect(def, () => noLinks, () => new List<GameCatalog.UninstallEntry> { new GameCatalog.UninstallEntry { Name = "Test App", Icon = maint } }) == null, "an uninstaller taken for the app");
+                }
+                finally { Environment.SetEnvironmentVariable("PREFLIGHT_TEST_APPS", null); try { Directory.Delete(tmp, true); } catch { } }
+                var here = DeviceApps.Installed();
+                return $"{DeviceApps.Known.Length} apps known; on this PC: " + (here.Count == 0 ? "none" : string.Join(", ", here.Select(a => a.Name + (a.Running ? " (running)" : ""))));
+            });
+            Check("camera mods: Preflight says when the mod stays off on a game build it doesn't know (temp folder)", () =>
+            {
+                var tmp = Path.Combine(Path.GetTempPath(), "preflight-modlog-test-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(tmp);
+                try
+                {
+                    var log = Path.Combine(tmp, CameraMods.ModLog); var since = DateTime.Now;
+                    Assert(CameraMods.Dormant(log, since) == null, "no log yet");
+                    File.WriteAllText(log, "[00:00:00.000] === Wreckfest 2 Head Tracking ===\n[boot] game directory: X\n[build] running EXE fingerprint: TimeDateStamp=0x1\n");
+                    Assert(CameraMods.Dormant(log, since) == "", "still deciding");
+                    File.AppendAllText(log, "[build] no measured profile has this fingerprint and runtime discovery failed.\n[boot] no usable build profile - mod is dormant, game runs vanilla.\n");
+                    Assert(CameraMods.Dormant(log, since) == "build", "a game build it doesn't know");
+                    File.AppendAllText(log, "[00:10:00.000] === Wreckfest 2 Head Tracking ===\n[build] matched profile steam-win64-20261022\n");
+                    Assert(CameraMods.Dormant(log, since) == "", "only this start of the game counts");
+                    File.SetLastWriteTime(log, since.AddMinutes(-10));
+                    Assert(CameraMods.Dormant(log, since) == null, "a log from an earlier start");
+                }
+                finally { try { Directory.Delete(tmp, true); } catch { } }
+                return "dormant, deciding, earlier start: told apart";
+            });
             Check("known issues catalogue", () =>
             {
                 var ids = new HashSet<string>(GameCatalog.All.Select(g => g.Id));

@@ -94,7 +94,7 @@ namespace Preflight.Core
             try
             {
                 if (SnowHeadTracking.Offered(g)) SnowHeadTracking.Ensure(g, Say, ct);
-                if (CameraMods.For(g) != null) CameraMods.Ensure(g, Say, ct);
+                if (CameraMods.For(g) != null) { CameraMods.Ensure(g, Say, ct); CameraMods.WatchDormant(g, Say, ct); }
                 if (!OpenTrack.Installed) OpenTrack.Install(Say, ct).GetAwaiter().GetResult();
                 var note = OpenTrack.PrepareAndStart(g);
                 if (note != null) Say(note);

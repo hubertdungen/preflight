@@ -95,51 +95,8 @@ namespace Preflight.Core
 
         // ---------- the maker's own wheel software ----------
 
-        public sealed class App { public string Name, Exe; }
-
-        /// <summary>Wheel software for a brand, when installed (Pit House, G HUB, Fanatec, Simagic, Cammus).</summary>
-        public static App Software(WheelBrand b)
-        {
-            switch (b)
-            {
-                case WheelBrand.Moza: return Find("MOZA Pit House", @"Pit ?House", "MOZA Pit House.exe");
-                case WheelBrand.Logitech: return Find("Logitech G HUB", @"G HUB", "lghub.exe", @"C:\Program Files\LGHUB\lghub.exe");
-                case WheelBrand.Fanatec: return Find("Fanatec app", @"Fanatec", null);
-                case WheelBrand.Simagic: return Find("SimPro Manager", @"SimPro|Simagic", null);
-                case WheelBrand.Cammus: return Find("Cammus software", @"Cammus", null);
-                default: return null;
-            }
-        }
-
-        private static App Find(string label, string displayName, string exeName, string known = null)
-        {
-            if (known != null && File.Exists(known)) return new App { Name = label, Exe = known };
-            foreach (var hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
-                foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
-                {
-                    try
-                    {
-                        using (var root = RegistryKey.OpenBaseKey(hive, view).OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"))
-                        {
-                            if (root == null) continue;
-                            foreach (var sub in root.GetSubKeyNames())
-                                using (var k = root.OpenSubKey(sub))
-                                {
-                                    var name = k?.GetValue("DisplayName") as string;
-                                    if (name == null || !Regex.IsMatch(name, displayName, RegexOptions.IgnoreCase)) continue;
-                                    var dir = k.GetValue("InstallLocation") as string;
-                                    if (exeName != null && !string.IsNullOrEmpty(dir) && File.Exists(Path.Combine(dir, exeName)))
-                                        return new App { Name = label, Exe = Path.Combine(dir, exeName) };
-                                    var icon = (k.GetValue("DisplayIcon") as string ?? "").Split(',')[0].Trim('"');
-                                    if (icon.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(icon) && !Regex.IsMatch(Path.GetFileName(icon), "unins", RegexOptions.IgnoreCase))
-                                        return new App { Name = label, Exe = icon };
-                                }
-                        }
-                    }
-                    catch { }
-                }
-            return null;
-        }
+        /// <summary>Wheel software for a brand, when installed (Pit House, G HUB, Fanatec, Simagic, Cammus): see DeviceApps.</summary>
+        public static DeviceApp Software(WheelBrand b) => DeviceApps.ForBrand(b);
 
         public static void OpenGameControllers() => Process.Start(new ProcessStartInfo("control.exe", "joy.cpl") { UseShellExecute = true });
 

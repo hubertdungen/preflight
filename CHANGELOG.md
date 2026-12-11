@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Controller apps from the top bar.** Click the controllers chip for the apps
+  that came with your gear: MOZA Pit House and Racing Lab, Logitech G HUB and
+  Gaming Software, the Fanatec App and FanaLab, Simucube Tuner, Simagic SimPro
+  Manager, Cammus, Asetek RaceHub, SimHub, the X56 and X52 software,
+  Thrustmaster TARGET and its firmware updater, VKB DevCfg, the VIRPIL VPC
+  Configuration Tool, WinWing SimAppPro, Honeycomb, Joystick Gremlin, vJoy,
+  HidHide and TrackIR. Preflight finds them where they install, in the Start
+  menu or in Windows' installed programs. The ones for what is plugged in come
+  first, a running one is marked, and an open one is brought forward instead
+  of started twice. Wheel games' pages use the same list.
+- **Head tracking: Preflight says when the camera mod stays off.** After a game
+  update the Wreckfest camera mods stay off until their author supports the
+  new build. Preflight now reads the mod's HeadTracking.log after the game
+  starts and says so, instead of leaving you to wonder. The latest Wreckfest 2
+  update is such a build: the 0.2.2 mod stays off on it for now.
+
 - **Known issues: "Don't show again".** The details of a known issue, and a
   banner about one (such as SnowRunner's HyperX notice), have a "Don't show
   again" button. The choice is kept in settings.json, so the notice stays away

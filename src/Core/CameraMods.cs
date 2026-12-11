@@ -113,6 +113,54 @@ namespace Preflight.Core
             if (dir != null && string.Equals(old.Directory, Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase)) Remove(spec, old, spec.Record);
         }
 
+        public const string ModLog = "HeadTracking.log";
+
+        /// <summary>
+        /// Reads the mod's log from this start of the game: null when there is none yet (or it is older than <paramref name="since"/>),
+        /// "" when it does not say the mod stays off (so far), else why: "build" (a game build it doesn't know) or "other".
+        /// </summary>
+        internal static string Dormant(string log, DateTime since)
+        {
+            if (!File.Exists(log) || File.GetLastWriteTime(log) < since.AddSeconds(-5)) return null;
+            string text;
+            try { using (var s = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var r = new StreamReader(s)) text = r.ReadToEnd(); }
+            catch { return null; }
+            int start = text.LastIndexOf("=== ", StringComparison.Ordinal);
+            if (start > 0) text = text.Substring(start);
+            if (text.IndexOf("dormant", StringComparison.OrdinalIgnoreCase) < 0) return "";
+            return text.IndexOf("no measured profile", StringComparison.OrdinalIgnoreCase) >= 0 || text.IndexOf("no usable build profile", StringComparison.OrdinalIgnoreCase) >= 0
+                ? "build" : "other";
+        }
+
+        /// <summary>Says so when the mod stays off for this start of the game (a game update it doesn't know yet).</summary>
+        public static void WatchDormant(GameDef g, Action<string> say, CancellationToken ct)
+        {
+            var spec = For(g); var dir = g.InstallDir();
+            if (spec == null || dir == null) return;
+            var log = Path.Combine(dir, ModLog); var since = DateTime.Now;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                // Up to 15 minutes for the game to start (Steam may update it first), then 2 minutes for the mod to decide.
+                int seen = -1;
+                for (int i = 0; i < 900 && !ct.IsCancellationRequested && (seen < 0 || i - seen < 120); i++)
+                {
+                    Thread.Sleep(1000);
+                    var why = Dormant(log, since);
+                    if (why == null) continue;
+                    if (seen < 0) seen = i;
+                    if (why == "") continue;
+                    if (why == "build")
+                    {
+                        Log.Warn($"{spec.Name} {spec.Version} is dormant: it does not know this {g.Name} build ({ModLog} in the game folder).");
+                        say($"Head tracking is off this time: the {spec.Name} {spec.Version} does not know this {g.Name} build (the game was updated), " +
+                            "so it stays off and the game runs as usual. It comes back once the mod's author supports this build and Preflight takes that release in.");
+                    }
+                    else if (why == "other") say($"Head tracking is off this time: the {spec.Name} stayed off ({ModLog} in the game folder says why).");
+                    return;
+                }
+            });
+        }
+
         public static void Ensure(GameDef g, Action<string> say, CancellationToken ct)
         {
             var spec = For(g); if (spec == null) return;
