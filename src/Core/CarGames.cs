@@ -146,6 +146,8 @@ namespace Preflight.Core
         public const string WreckfestExe = "Wreckfest_x64.exe";
         public const string WreckfestHeadTracking = "https://github.com/itsloopyo/wreckfest-headtracking";
         public const string Wreckfest2HeadTracking = "https://github.com/itsloopyo/wreckfest-2-headtracking";
+        /// <summary>Where the release for the current Wreckfest 2 build comes from until the author's own release supports it.</summary>
+        public const string Wreckfest2HeadTrackingFork = "https://github.com/hubertdungen/wreckfest-2-headtracking";
         public const string Wreckfest2Exe = "Wreckfest2.exe";
 
         /// <summary>The community camera mod that gives a game head tracking (installed by the player), or null.</summary>

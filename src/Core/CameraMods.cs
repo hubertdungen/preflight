@@ -11,6 +11,8 @@ namespace Preflight.Core
     public sealed class CameraModSpec
     {
         public string GameId, Name, Version, Repo, Exe, Archive, ArchiveHash, Asi, AsiHash;
+        /// <summary>The .asi of earlier reviewed releases of the same mod: one of these in the game folder is an older copy, which an install replaces.</summary>
+        public string[] Earlier = new string[0];
         public string Url => $"{Repo}/releases/download/v{Version}/{Archive}";
         public string Record => Path.Combine(Paths.Root, GameId + "-camera-install.json");
         public Dictionary<string, string> Files => new Dictionary<string, string> { [CameraMods.Loader] = CameraMods.LoaderHash, [Asi] = AsiHash };
@@ -39,9 +41,12 @@ namespace Preflight.Core
             },
             new CameraModSpec
             {
-                GameId = "wreckfest-2", Name = "Wreckfest 2 camera mod", Version = "0.2.2", Repo = CarGames.Wreckfest2HeadTracking, Exe = CarGames.Wreckfest2Exe,
-                Archive = "Wreckfest2HeadTracking-v0.2.2-installer.zip", ArchiveHash = "483a5ec6fc7e0715ee4d953e18cf93495c08e493a817d6796ff51889177f0c12",
-                Asi = "Wreckfest2HeadTracking.asi", AsiHash = "75107f2ba984517b5d635c957bf78106be6565ac340c228120487436c7ddbde9",
+                // 0.2.3 is itsloopyo's 0.2.2 source with a profile for Content Update #10 (2026-12-10) and the hook kept on the render
+                // camera now that the game draws triple-screen side cameras too. Built from the fork until the author ships a release for it.
+                GameId = "wreckfest-2", Name = "Wreckfest 2 camera mod", Version = "0.2.3", Repo = CarGames.Wreckfest2HeadTrackingFork, Exe = CarGames.Wreckfest2Exe,
+                Archive = "Wreckfest2HeadTracking-v0.2.3-installer.zip", ArchiveHash = "fe1dd6dc1c02de8ae1bedcbb770ffe1cf2747914287def72847f5fd018d99ea2",
+                Asi = "Wreckfest2HeadTracking.asi", AsiHash = "2c421f5e926a54c679b8afdc028c4cd4095f9d4791be4dac72e47760d75de877",
+                Earlier = new[] { "75107f2ba984517b5d635c957bf78106be6565ac340c228120487436c7ddbde9" },   // 0.2.2
             },
         };
 
@@ -57,14 +62,19 @@ namespace Preflight.Core
         {
             if (ForceGain.Hash(archive) != spec.ArchiveHash) throw new InvalidDataException("Camera mod archive checksum does not match the reviewed release.");
             var old = Json.ReadFile<SnowCameraInstall>(record);
+            bool sameDir = old?.Files != null && string.Equals(old.Directory, Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase);
             var files = spec.Files;
+            var replace = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var f in files)
             {
                 var target = Path.Combine(dir, f.Key);
-                bool owned = old != null && string.Equals(old.Directory, Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase) && old.Files != null && old.Files.TryGetValue(f.Key, out var hash) && hash == f.Value;
-                // The same loader already there (the mod installed by hand) is fine: it is left as it is and not recorded as ours.
-                if (File.Exists(target) && !owned && !(f.Key == Loader && IsLoader(target)) && ForceGain.Hash(target) != f.Value)
-                    throw new InvalidOperationException($"Another mod uses {f.Key} in the game folder. Preflight left it alone, so the camera mod was not installed.");
+                if (!File.Exists(target)) continue;
+                var hash = ForceGain.Hash(target);
+                // This release already there (the mod installed by hand) is fine: it is left as it is and not recorded as ours.
+                if (hash == f.Value) continue;
+                // An older copy of this mod: one Preflight put there that nobody has changed since, or an earlier reviewed release.
+                if ((sameDir && old.Files.TryGetValue(f.Key, out var put) && put == hash) || spec.Earlier.Contains(hash)) { replace.Add(f.Key); continue; }
+                throw new InvalidOperationException($"Another mod uses {f.Key} in the game folder. Preflight left it alone, so the camera mod was not installed.");
             }
             var mine = files.Where(f => !File.Exists(Path.Combine(dir, f.Key)) || (old?.Files != null && old.Files.ContainsKey(f.Key))).ToDictionary(f => f.Key, f => f.Value);
             var install = new SnowCameraInstall { Directory = Path.GetFullPath(dir), Files = mine };
@@ -75,11 +85,15 @@ namespace Preflight.Core
                 {
                     foreach (var f in files)
                     {
-                        var target = Path.Combine(dir, f.Key); if (File.Exists(target)) continue;
+                        var target = Path.Combine(dir, f.Key); if (File.Exists(target) && !replace.Contains(f.Key)) continue;
                         var entry = z.GetEntry(spec.Source(f.Key));
                         if (entry == null || entry.Length > 16 * 1024 * 1024) throw new InvalidDataException("Camera mod payload is missing or oversized.");
                         var tmp = target + ".preflight-camera-tmp";
-                        try { entry.ExtractToFile(tmp, false); if (ForceGain.Hash(tmp) != f.Value) throw new InvalidDataException("Camera component checksum mismatch."); File.Move(tmp, target); }
+                        try
+                        {
+                            entry.ExtractToFile(tmp, false); if (ForceGain.Hash(tmp) != f.Value) throw new InvalidDataException("Camera component checksum mismatch.");
+                            if (File.Exists(target)) File.Copy(tmp, target, true); else File.Move(tmp, target);
+                        }
                         finally { if (File.Exists(tmp)) File.Delete(tmp); }
                     }
                 }
@@ -96,7 +110,8 @@ namespace Preflight.Core
             foreach (var pair in spec.Files)
             {
                 if (!install.Files.TryGetValue(pair.Key, out var hash)) continue;
-                if (hash != pair.Value) { done = false; continue; }
+                // This release, or an earlier one Preflight installed before it took this one in.
+                if (hash != pair.Value && !spec.Earlier.Contains(hash)) { done = false; continue; }
                 var file = Path.Combine(install.Directory, pair.Key);
                 try { if (File.Exists(file)) { if (ForceGain.Hash(file) != hash) { done = false; continue; } File.Delete(file); } }
                 catch { done = false; }

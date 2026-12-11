@@ -1115,6 +1115,31 @@ namespace Preflight.Core
                         lease = CameraMods.Deploy(spec, dir, archive, record); File.Delete(record);   // now as if installed by hand
                         lease = CameraMods.Deploy(spec, dir, archive, record);
                         Assert(lease.Files.Count == 0 && CameraMods.Remove(spec, lease, record) && File.Exists(loader) && File.Exists(asi), spec.GameId + ": a mod installed by hand was taken away");
+
+                        // An update: the older copy Preflight put there is replaced, and stays Preflight's.
+                        File.Delete(asi); File.Delete(loader); if (File.Exists(record)) File.Delete(record);
+                        lease = CameraMods.Deploy(spec, dir, archive, record);
+                        File.WriteAllText(asi, "an older build"); lease.Files[spec.Asi] = ForceGain.Hash(asi); Json.WriteFile(record, lease);
+                        lease = CameraMods.Deploy(spec, dir, archive, record);
+                        Assert(ForceGain.Hash(asi) == spec.AsiHash && lease.Files[spec.Asi] == spec.AsiHash && CameraMods.IsLoader(loader), spec.GameId + ": an older copy Preflight put there was not updated");
+
+                        // A copy changed by hand after Preflight put it there is someone else's: left alone.
+                        File.WriteAllText(asi, "changed by hand"); refused = false;
+                        try { CameraMods.Deploy(spec, dir, archive, record); } catch (InvalidOperationException) { refused = true; }
+                        Assert(refused && File.ReadAllText(asi) == "changed by hand", spec.GameId + ": a file changed by hand was overwritten");
+
+                        // An earlier reviewed release installed by hand: brought up to date, and still the player's.
+                        File.Delete(record); File.WriteAllText(asi, "an earlier release");
+                        var known = new CameraModSpec { GameId = spec.GameId, Name = spec.Name, Version = spec.Version, Repo = spec.Repo, Exe = spec.Exe, Archive = spec.Archive,
+                            ArchiveHash = spec.ArchiveHash, Asi = spec.Asi, AsiHash = spec.AsiHash, Earlier = new[] { ForceGain.Hash(asi) } };
+                        lease = CameraMods.Deploy(known, dir, archive, record);
+                        Assert(ForceGain.Hash(asi) == spec.AsiHash && lease.Files.Count == 0, spec.GameId + ": an earlier release installed by hand");
+
+                        // Switched off with the record still naming the earlier release Preflight installed: both files go.
+                        File.WriteAllText(asi, "an earlier release");
+                        var before = new SnowCameraInstall { Directory = Path.GetFullPath(dir), Files = new Dictionary<string, string> { [CameraMods.Loader] = CameraMods.LoaderHash, [spec.Asi] = ForceGain.Hash(asi) } };
+                        Json.WriteFile(record, before);
+                        Assert(CameraMods.Remove(known, before, record) && !File.Exists(asi) && !File.Exists(loader) && !File.Exists(record), spec.GameId + ": an earlier release Preflight installed was left behind");
                         notes.Add(spec.GameId + " " + spec.Version + " ok");
                     }
                     finally { Directory.Delete(dir, true); }
