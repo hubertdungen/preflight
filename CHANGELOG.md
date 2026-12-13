@@ -37,13 +37,13 @@
   new build. Preflight now reads the mod's HeadTracking.log after the game
   starts and says so, instead of leaving you to wonder. The latest Wreckfest 2
   update is such a build: the 0.2.2 mod stays off on it for now.
-- **Wreckfest 2 camera mod 0.2.3 for Content Update #10.** Built from
-  itsloopyo's 0.2.2 source with a profile for the 2026-12-10 build (Steam
-  build 27287601): the mod finds the camera again, and keeps head tracking on
-  the camera you drive with now that the game also draws side-screen and
-  cinematic cameras. Switching head tracking on replaces a 0.2.2 that Preflight
-  put there, or one installed by hand; a file changed by hand is still left
-  alone. Checked against the game's executable, not yet in a race.
+- **Wreckfest 2 camera mod 0.2.3 for Content Update #10.** itsloopyo's own
+  release: the mod finds the camera again on the 2026-12-10 build (Steam build
+  27287601), and keeps head tracking on the camera you drive with now that the
+  game also draws side-screen and cinematic cameras. Switching head tracking on
+  replaces a 0.2.2 that Preflight put there, or one installed by hand, and the
+  interim 0.2.3 built on a fork while the official release was not out; a file
+  changed by hand is still left alone.
 
 - **Known issues: "Don't show again".** The details of a known issue, and a
   banner about one (such as SnowRunner's HyperX notice), have a "Don't show

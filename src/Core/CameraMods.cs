@@ -41,12 +41,16 @@ namespace Preflight.Core
             },
             new CameraModSpec
             {
-                // 0.2.3 is itsloopyo's 0.2.2 source with a profile for Content Update #10 (2026-12-10) and the hook kept on the render
-                // camera now that the game draws triple-screen side cameras too. Built from the fork until the author ships a release for it.
-                GameId = "wreckfest-2", Name = "Wreckfest 2 camera mod", Version = "0.2.3", Repo = CarGames.Wreckfest2HeadTrackingFork, Exe = CarGames.Wreckfest2Exe,
-                Archive = "Wreckfest2HeadTracking-v0.2.3-installer.zip", ArchiveHash = "fe1dd6dc1c02de8ae1bedcbb770ffe1cf2747914287def72847f5fd018d99ea2",
-                Asi = "Wreckfest2HeadTracking.asi", AsiHash = "2c421f5e926a54c679b8afdc028c4cd4095f9d4791be4dac72e47760d75de877",
-                Earlier = new[] { "75107f2ba984517b5d635c957bf78106be6565ac340c228120487436c7ddbde9" },   // 0.2.2
+                // itsloopyo's 0.2.3 (2026-12-11): finds the camera and race state on Content Update #10 at run time, and keeps the head
+                // pose to the player's own camera now that the game also draws triple-screen side cameras.
+                GameId = "wreckfest-2", Name = "Wreckfest 2 camera mod", Version = "0.2.3", Repo = CarGames.Wreckfest2HeadTracking, Exe = CarGames.Wreckfest2Exe,
+                Archive = "Wreckfest2HeadTracking-v0.2.3-installer.zip", ArchiveHash = "7ed17c3d9a72bcfad2fd44b6c0a4cd04cd59c4cf685a804bc29d4af9aa7c3e94",
+                Asi = "Wreckfest2HeadTracking.asi", AsiHash = "3b0dc33090162a147f188d1672fa4f332efa0b3960f562d9b2506ece4383b0c3",
+                Earlier = new[]
+                {
+                    "75107f2ba984517b5d635c957bf78106be6565ac340c228120487436c7ddbde9",   // 0.2.2
+                    "2c421f5e926a54c679b8afdc028c4cd4095f9d4791be4dac72e47760d75de877",   // the interim 0.2.3 built on hubertdungen's fork (2026-12-11)
+                },
             },
         };
 
