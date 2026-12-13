@@ -64,6 +64,11 @@ namespace Preflight.Core
             if (_module == IntPtr.Zero) _module = Native.LoadLibraryW(Path.Combine(folder, Dll));
             if (_module == IntPtr.Zero) throw new IOException("Could not load the bundled x64 controller library.");
             SDL_SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
+            // SDL's own thread takes the raw input and device messages. Without it they go to a hidden window on whichever thread
+            // called this first, a pool thread that never reads its messages: each stick report then holds a window-manager handle
+            // (an X-56 sends about a thousand a second), and after ~10 s the process is out of handles and Windows refuses it timers
+            // and windows (2026-12-13, SnowRunner with Joystick → keys).
+            SDL_SetHint("SDL_JOYSTICK_THREAD", "1");
             if (SDL_InitSubSystem(0x200) != 0) throw new IOException("Could not initialise controller input.");
             SDL_JoystickEventState(0); // Explicit polling, no window/event loop is needed.
             _ready = true;

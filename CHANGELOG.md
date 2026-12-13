@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Fixed: Preflight ran out of Windows handles with Joystick → keys on.**
+  The controller library sent every stick report to a hidden window that no
+  one read, so an X-56 used up the 10,000 window-manager handles Windows allows
+  a program in about ten seconds. After that Preflight could not make timers
+  or windows and wrote the same error thousands of times. The library now reads
+  devices on its own thread. A self-test reads the connected controllers and
+  checks the count stays put, and an error that repeats is logged once a minute.
+- **Start with Windows.** A new item in the menu. Preflight opens minimised
+  when you sign in, and comes forward by itself when a game session left your
+  monitors changed (after a crash or a reset, for example).
+- **Fixed: SnowRunner head tracking skipped after troubleshooting.** Copies of
+  the camera mod set aside for a test kept Preflight from starting OpenTrack,
+  even with the reviewed files back in place. Those copies now only count while
+  the files themselves are missing or different.
 - **Controller apps from the top bar.** Click the controllers chip for the apps
   that came with your gear: MOZA Pit House and Racing Lab, Logitech G HUB and
   Gaming Software, the Fanatec App and FanaLab, Simucube Tuner, Simagic SimPro

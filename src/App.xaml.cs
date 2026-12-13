@@ -59,11 +59,22 @@ namespace Preflight
                 return;
             }
 
+            string lastError = null; DateTime lastErrorAt = DateTime.MinValue; int repeats = 0; bool showing = false;
             DispatcherUnhandledException += (s, ex) =>
             {
-                Log.Error("Unexpected: " + ex.Exception);
-                MessageBox.Show(ex.Exception.Message + "\n\nDetails are in the Preflight log.", "Preflight", MessageBoxButton.OK, MessageBoxImage.Warning);
                 ex.Handled = true;
+                // The same error over and over (Windows out of handles throws on every timer) is logged once a minute and shown once.
+                var key = ex.Exception.GetType().FullName + ": " + ex.Exception.Message;
+                if (key == lastError && DateTime.UtcNow - lastErrorAt < TimeSpan.FromMinutes(1)) { repeats++; return; }
+                if (repeats > 0) Log.Error($"The unexpected error before this line happened {repeats} more time(s).");
+                bool again = key == lastError;
+                lastError = key; lastErrorAt = DateTime.UtcNow; repeats = 0;
+                Log.Error("Unexpected: " + ex.Exception);
+                if (again || showing) return;
+                showing = true;
+                try { MessageBox.Show(ex.Exception.Message + "\n\nDetails are in the Preflight log.", "Preflight", MessageBoxButton.OK, MessageBoxImage.Warning); }
+                catch { }
+                finally { showing = false; }
             };
             AppDomain.CurrentDomain.UnhandledException += (s, ex) => Log.Error("Fatal: " + ex.ExceptionObject);
             System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, ex) => { Log.Error("Background: " + ex.Exception); ex.SetObserved(); };
@@ -78,6 +89,7 @@ namespace Preflight
             }
             // --demo-tour walks through the library, a game page, its known issues and the launch screen (for the video).
             if (args.Contains("--demo-tour")) Preflight.MainWindow.DemoGame = "tour";
+            Preflight.MainWindow.StartedWithWindows = args.Contains(Installer.StartupArg);
 
             base.OnStartup(e);
             ApplyTheme(Settings.Current.Theme);

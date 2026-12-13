@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Microsoft.Win32;
 
 namespace Preflight.Core
 {
@@ -33,8 +34,32 @@ namespace Preflight.Core
             return InstalledExe;
         }
 
+        // ---- start with Windows: the user's own Run key (no admin), pointing at the installed copy when there is one ----
+        private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "Preflight";
+        public const string StartupArg = "--startup";
+        private static string StartupExe => File.Exists(InstalledExe) ? InstalledExe : AppInfo.ExePath;
+        internal static string StartupCommand(string exe) => $"\"{exe}\" {StartupArg}";
+
+        /// <summary>True when Windows starts this Preflight at sign-in.</summary>
+        public static bool StartsWithWindows
+        {
+            get { try { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return string.Equals(k?.GetValue(RunName) as string, StartupCommand(StartupExe), StringComparison.OrdinalIgnoreCase); } catch { return false; } }
+        }
+
+        /// <summary>Starts Preflight at sign-in (minimised; it comes forward when a session left the monitors changed), or stops that.</summary>
+        public static void SetStartWithWindows(bool on)
+        {
+            using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
+            {
+                if (on) k.SetValue(RunName, StartupCommand(StartupExe));
+                else k.DeleteValue(RunName, false);
+            }
+            Log.Info(on ? $"Preflight starts with Windows ({StartupExe})." : "Preflight no longer starts with Windows.");
+        }
+
         public static void Uninstall()
         {
+            try { SetStartWithWindows(false); } catch { }
             foreach (var l in new[] { StartMenuLink, DesktopLink }) try { if (File.Exists(l)) File.Delete(l); } catch { }
             Log.Info("Shortcuts removed. Delete %LOCALAPPDATA%\\Programs\\Preflight after closing Preflight to remove the program itself.");
         }

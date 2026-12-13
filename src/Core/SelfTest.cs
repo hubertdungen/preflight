@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -853,6 +854,26 @@ namespace Preflight.Core
                 }
                 finally { Directory.Delete(dir, true); }
             });
+            Check("controller input: reading sticks from another thread leaves Windows' handle count alone (reads connected devices)", () =>
+            {
+                List<FlightInput.Device> devices = null; Exception failed = null;
+                var ready = new ManualResetEventSlim(); var done = new ManualResetEventSlim();
+                // Like a session: the thread that opens the devices stays alive and never reads its window messages.
+                var owner = new Thread(() => { try { devices = FlightInput.Find(true); } catch (Exception ex) { failed = ex; } finally { ready.Set(); } done.Wait(); }) { IsBackground = true };
+                owner.Start(); ready.Wait();
+                try
+                {
+                    if (failed != null) return "controller library unavailable: " + failed.Message;
+                    if (devices.Count == 0) return "no stick, throttle or panel connected: nothing to read";
+                    var me = Process.GetCurrentProcess().Handle; uint before = Native.GetGuiResources(me, 1);
+                    var reader = new Thread(() => { var clock = Stopwatch.StartNew(); while (clock.Elapsed.TotalSeconds < 1.5) { foreach (var d in devices) d.Read(); Thread.Sleep(8); } });
+                    reader.Start(); reader.Join();
+                    uint after = Native.GetGuiResources(me, 1);
+                    Assert(after < before + 200, $"window-manager objects grew from {before} to {after} in 1.5 s of reading");
+                    return $"{devices.Count} device(s) read for 1.5 s: window-manager objects {before} -> {after}";
+                }
+                finally { foreach (var d in devices ?? new List<FlightInput.Device>()) d.Dispose(); done.Set(); }
+            });
             Check("SnowRunner camera troubleshooting disable is respected", () =>
             {
                 var dir = Path.Combine(Path.GetTempPath(), "preflight-camera-disabled-" + Guid.NewGuid().ToString("N"));
@@ -871,6 +892,10 @@ namespace Preflight.Core
                     File.Delete(disabled);
                     File.WriteAllText(Path.Combine(dir, "dinput8.dll.preflight-disabled-test"), "preserved loader");
                     Assert(SnowHeadTracking.ManuallyDisabled(dir), "disabled loader not detected");
+                    var liveLoader = Path.Combine(dir, "dinput8.dll"); var liveCamera = Path.Combine(dir, "SnowRunnerHeadTracking.asi");
+                    File.WriteAllText(liveLoader, "loader put back"); File.WriteAllText(liveCamera, "camera put back");
+                    Assert(!SnowHeadTracking.ManuallyDisabled(dir, ForceGain.Hash(liveLoader), ForceGain.Hash(liveCamera)), "files put back by hand still read as disabled");
+                    Assert(SnowHeadTracking.ManuallyDisabled(dir), "other files in place were taken for the reviewed release");
                     return "manual disable blocks reinstall before archive access or ownership/file writes; synthetic temporary files only";
                 }
                 finally { Directory.Delete(dir, true); }

@@ -23,9 +23,13 @@ namespace Preflight.Core
         public static string Record => Path.Combine(Paths.Root, "snowrunner-camera-install.json");
         public static bool Offered(GameDef g) => g?.Id == "snowrunner";
         // A payload deliberately moved aside for troubleshooting must not be silently reinstalled.
-        public static bool ManuallyDisabled(string dir) => Directory.Exists(dir)
+        // Both files back in place as the reviewed release (put back by hand) means the copies set aside are only leftovers.
+        public static bool ManuallyDisabled(string dir) => ManuallyDisabled(dir, LoaderHash, CameraHash);
+        internal static bool ManuallyDisabled(string dir, string loader, string camera) => Directory.Exists(dir)
             && (Directory.EnumerateFiles(dir, "SnowRunnerHeadTracking.asi.preflight-disabled-*", SearchOption.TopDirectoryOnly).Any()
-                || Directory.EnumerateFiles(dir, "dinput8.dll.preflight-disabled-*", SearchOption.TopDirectoryOnly).Any());
+                || Directory.EnumerateFiles(dir, "dinput8.dll.preflight-disabled-*", SearchOption.TopDirectoryOnly).Any())
+            && !(HashOf(Path.Combine(dir, "dinput8.dll")) == loader && HashOf(Path.Combine(dir, "SnowRunnerHeadTracking.asi")) == camera);
+        private static string HashOf(string file) { try { return File.Exists(file) ? ForceGain.Hash(file) : null; } catch { return null; } }
         public static bool Supported(string exe)
         {
             try

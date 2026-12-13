@@ -61,6 +61,7 @@ namespace Preflight
         public MainWindow()
         {
             InitializeComponent();
+            if (StartedWithWindows) WindowState = WindowState.Minimized;
             Banners.ItemsSource = _banners;
             SessionLines.ItemsSource = _lines;
             Subtitle.Text = $"Triple screen · HOTAS · head tracking   ·   v{AppInfo.Version}";
@@ -233,6 +234,8 @@ namespace Preflight
                     Color = Palette.Warn, Soft = Palette.Res("WarnSoft"), ActionLabel = "Put it back", Action = new Command(async () => await RecoverAsync()),
                 });
             else RemoveBanner("recovery");
+            // Started with Windows after a session that did not finish (a crash, a reset): show the way back instead of waiting minimised.
+            if (f.Recovery != null && StartedWithWindows && WindowState == WindowState.Minimized) { StartedWithWindows = false; WindowState = WindowState.Normal; Activate(); }
 
             if (!Installer.IsInstalled)
                 SetBanner(new BannerVM
@@ -1652,6 +1655,7 @@ namespace Preflight
         public static string DemoPanel;
         public static bool DemoLaunch, DemoTop;
         public static string UpdatedFrom;      // set when started by the copy that just updated itself
+        public static bool StartedWithWindows;  // --startup: opens minimised, and comes forward once if a session left things changed
 
         /// <summary>Opens a game's page for a screenshot, or plays its launch screen with sample steps. Nothing is started or changed.</summary>
         private async Task DemoAsync()
@@ -1937,12 +1941,19 @@ namespace Preflight
             MenuDark.IsChecked = theme == "dark";
             MenuSystem.IsChecked = theme == "system";
             MenuMinimize.IsChecked = Settings.Current.MinimizeWhilePlaying;
+            MenuStartup.IsChecked = Installer.StartsWithWindows;
             MainMenu.PlacementTarget = (UIElement)sender;
             MainMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
             MainMenu.IsOpen = true;
         }
 
         private void Install_Click(object sender, RoutedEventArgs e) => InstallToStart();
+
+        private void Startup_Click(object sender, RoutedEventArgs e)
+        {
+            try { Installer.SetStartWithWindows(!Installer.StartsWithWindows); }
+            catch (Exception ex) { Info("Could not change Start with Windows", ex.Message, DialogKind.Error); }
+        }
 
         private void InstallToStart()
         {

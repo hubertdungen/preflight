@@ -244,6 +244,7 @@
                             <MenuItem x:Name="MenuDark" Tag="&#xE708;" Header="Dark theme" Click="ThemeDark_Click"/>
                             <MenuItem x:Name="MenuSystem" Tag="&#xE770;" Header="Match Windows" Click="ThemeSystem_Click"/>
                             <MenuItem x:Name="MenuMinimize" Tag="&#xE921;" Header="Minimize while playing" Click="Minimize_Click"/>
+                            <MenuItem x:Name="MenuStartup" Tag="&#xE7E8;" Header="Start with Windows" Click="Startup_Click" ToolTip="Opens Preflight minimised when you sign in. It comes forward by itself when a game session left your monitors changed (after a crash, for example)."/>
                             <Separator/>
                             <MenuItem Tag="&#xE710;" Header="Add your own game (games.json)" Click="UserGames_Click"/>
                             <MenuItem Tag="&#xE8F2;" Header="Suggest a game…" Click="SuggestGame_Click"/>
