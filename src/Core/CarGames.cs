@@ -236,6 +236,18 @@ namespace Preflight.Core
         public const string Wreckfest2FirstTime = "The first time, the window stays on the centre monitor until you pick {0} and Windowed in the game's settings; then it spreads by itself. In the game's Triple Screen menu, set the monitor width, bezels and side angle, and turn on HUD on centre monitor only. Since Content Update 10 the servers check for modified game clients, and whether this helper counts is unknown: try it offline first.";
         public override string NarrowPictureHint => "In the game's settings, pick {0} and Windowed." +
             (_settings != null ? " Preflight keeps that choice for Triple screen sessions only." : "");
+        /// <summary>Wreckfest 2: until the game has saved its own triple settings once. Wreckfest: Preflight cannot tell, so always.</summary>
+        public override string FirstStep(Rect target)
+        {
+            if (_settings != null && File.Exists(Store("triple"))) return null;
+            var size = $"{target.Width}x{target.Height}";
+            return _settings == null
+                ? $"In Options › Display, pick {size} and Windowed, and turn off Vignetting in Options › Graphics, or the side screens go dark. " +
+                  "Until the game draws that wide, its window stays on the centre monitor; then Preflight spreads it by itself."
+                : $"In the game's video settings, pick Windowed and Resolution {size} (Preflight adds it to the list), then apply. Until then the " +
+                  "game draws one monitor's worth and its window stays on the centre monitor; then Preflight spreads it over the three by itself. " +
+                  "Needed once: Preflight keeps that choice for the next Triple screen sessions, and your normal settings stay as they are.";
+        }
         public override string Describe => _exe;
         public override string MissingHint => $"{_exe} was not found in the game folder.";
         public override string FindFile(GameDef g)

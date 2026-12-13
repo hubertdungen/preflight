@@ -362,6 +362,9 @@ namespace Preflight
                 }
             }
 
+            var firstStep = installed && f.Plan.Ok ? g.Wide?.FirstStep(f.Plan.Target) : null;
+            if (firstStep != null) vm.Checks.Add(CheckVM.Note("Triple screen: one setting to pick in the game").More(firstStep));
+
             if (g.Modes.Any(m => m.Experimental))
                 vm.Checks.Add(CheckVM.Note("Triple screen is experimental for this game")
                     .More("Preflight backs up the game's settings and puts them and your monitors back when the game closes, or when you press Stop."));
@@ -669,6 +672,20 @@ namespace Preflight
                     "Start", "Cancel", DialogKind.Question, remember: "Don't ask again for this game", list: steps);
                 if (r == DialogResultKind.Cancel) return;
                 if (r == DialogResultKind.YesRemember) { Settings.Current.ExperimentalOk.Add(g.Id); Settings.Current.Save(); }
+            }
+            if (m.NeedsWideRow && g.Wide != null && !Settings.Current.FirstStepOk.Contains(g.Id))
+            {
+                // Said here, before the game is in front: once it is, Preflight's status line is out of sight.
+                string step = null;
+                try { var plan = Displays.PlanRow(Displays.Snapshot(), new SpanOptions { RequiredMonitors = m.RequiredMonitors }); if (plan.Ok) step = g.Wide.FirstStep(plan.Target); }
+                catch (Exception ex) { Log.Warn("First step: " + ex.Message); }
+                if (step != null)
+                {
+                    var r = Dialog.Ask(this, $"One setting to pick in {g.Name}", step, "Start", "Cancel", DialogKind.Info,
+                        remember: "Don't show this again for this game");
+                    if (r == DialogResultKind.Cancel) return;
+                    if (r == DialogResultKind.YesRemember) { Settings.Current.FirstStepOk.Add(g.Id); Settings.Current.Save(); }
+                }
             }
             Settings.Current.LastGame = g.Id; Settings.Current.Save();
             bool minimize = m.NeedsWideRow && Settings.Current.MinimizeWhilePlaying;

@@ -292,7 +292,7 @@ namespace Preflight.Core
                         break;
                     }
                     Say($"Found {proc.ProcessName}. Spreading its window to {plan.Target}…");
-                    hwnd = WindowSpan.Stabilize(proc, hwnd, plan.Target, 45, 25, ct, Say);
+                    hwnd = WindowSpan.Stabilize(proc, hwnd, plan.Target, 45, 25, ct, Say, refocus: g.Wide?.RefocusAfterMove == true);
                     Say($"{g.Name} spans {plan.Target.Width}x{plan.Target.Height}. " + (g.Id == "snowrunner"
                         ? "Window positioned; intro, loading and menu are not verified. A prolonged black screen is under investigation."
                         : "Have a good one — everything goes back when you quit."));

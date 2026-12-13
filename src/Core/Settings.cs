@@ -13,6 +13,7 @@ namespace Preflight.Core
         public Dictionary<string, string> CoverArt { get; set; } = new Dictionary<string, string>();   // pictures picked with Change artwork
         public Dictionary<string, string> HeroArt { get; set; } = new Dictionary<string, string>();
         public List<string> ExperimentalOk { get; set; } = new List<string>();                          // games whose experimental mode was confirmed once
+        public List<string> FirstStepOk { get; set; } = new List<string>();                             // games whose in-game Triple screen step was read ("don't show again")
         public string LastGame { get; set; }
         public bool CheckUpdates { get; set; } = true;
         public string LastUpdateCheck { get; set; }

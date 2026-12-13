@@ -60,6 +60,18 @@ namespace Preflight.Core
         /// </summary>
         public virtual string NarrowPictureHint => null;
 
+        /// <summary>
+        /// What the player still has to pick in the game itself before Triple screen looks right, said on the game's card
+        /// and before the session starts (the status line is out of sight once the game is in front). Null: nothing left.
+        /// </summary>
+        public virtual string FirstStep(Rect target) => null;
+
+        /// <summary>
+        /// After Preflight moves the game's window, tell the game it lost and got back the focus, as Alt+Tab does. Wreckfest 2
+        /// kept the mouse hidden after its window was spread until the player pressed Alt+Tab (2026-12-13).
+        /// </summary>
+        public bool RefocusAfterMove { get; set; }
+
         /// <summary>True when the file holds every wide value.</summary>
         public bool IsWide(string file, Rect target)
         {

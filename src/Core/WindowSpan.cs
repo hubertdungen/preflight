@@ -153,9 +153,9 @@ namespace Preflight.Core
         /// <summary>Title bar or sizing border (a game told it is on one wide monitor sizes its window right but keeps the frame).</summary>
         public static bool HasFrame(IntPtr hwnd) => (Native.GetStyle(hwnd) & (Native.WS_CAPTION | Native.WS_THICKFRAME)) != 0;
 
-        public static IntPtr Stabilize(Process p, IntPtr hwnd, Rect target, int seconds, int maxCorrections, CancellationToken ct, Action<string> status)
+        public static IntPtr Stabilize(Process p, IntPtr hwnd, Rect target, int seconds, int maxCorrections, CancellationToken ct, Action<string> status, bool refocus = false)
         {
-            int corrections = 0, frameFixes = 0; var until = DateTime.Now.AddSeconds(seconds);
+            int corrections = 0, frameFixes = 0; var until = DateTime.Now.AddSeconds(seconds); bool refocused = !refocus;
             while (DateTime.Now < until)
             {
                 ct.ThrowIfCancellationRequested();
@@ -171,6 +171,7 @@ namespace Preflight.Core
                     try { Place(hwnd, target, true); }
                     catch (InvalidOperationException) when (!Native.IsWindow(hwnd) || p.HasExited) { continue; }
                     status($"Window placed at {target} (correction {corrections}).");
+                    if (!refocused) { Thread.Sleep(500); refocused = Refocus(hwnd); }   // only the first move, while the player is in the menus
                 }
                 else if (r != null && frameFixes < 5 && HasFrame(hwnd))
                 {
@@ -182,6 +183,24 @@ namespace Preflight.Core
                 Thread.Sleep(750);
             }
             return hwnd;
+        }
+
+        /// <summary>
+        /// Tells the window it lost and got back the focus, the messages Alt+Tab brings, without moving the focus anywhere: a
+        /// game that hides the mouse and keeps it to its window sets that up again for the new size. Only when that window is
+        /// the one in front (the player is looking at it). True when the messages went through.
+        /// </summary>
+        public static bool Refocus(IntPtr hwnd)
+        {
+            const uint WM_ACTIVATE = 0x0006, WM_ACTIVATEAPP = 0x001C, SMTO_ABORTIFHUNG = 0x0002;
+            if (hwnd == IntPtr.Zero || Native.GetForegroundWindow() != hwnd) return false;
+            bool Send(uint msg, int w) => Native.SendMessageTimeout(hwnd, msg, (IntPtr)w, IntPtr.Zero, SMTO_ABORTIFHUNG, 1000, out _) != IntPtr.Zero;
+            bool ok = Send(WM_ACTIVATE, 0) & Send(WM_ACTIVATEAPP, 0);
+            Thread.Sleep(150);
+            ok &= Send(WM_ACTIVATEAPP, 1) & Send(WM_ACTIVATE, 1);
+            Log.Info(ok ? "Told the game its window got the focus back, as Alt+Tab does, so it shows the mouse for the new size."
+                        : "The game did not take the focus messages after its window was spread; Alt+Tab does the same by hand.");
+            return true;
         }
 
         /// <summary>Keeps an eye on the window until the game exits (some games re-apply their resolution mid-session).</summary>

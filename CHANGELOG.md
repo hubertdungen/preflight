@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Wreckfest 2: the one setting to pick in the game is said up front.** Until
+  the game has saved its own triple settings, the game card and a message before
+  Triple screen starts say to pick Windowed and the row's resolution (7680x1440
+  here) in its video settings. Before, this was said only in the status line,
+  which is out of sight once the game is in front. After Preflight spreads the
+  window, it now sends the game the focus messages Alt+Tab sends: the mouse
+  stayed hidden until Alt+Tab (seen 2026-12-13; the fix is not yet tested in
+  game).
 - **Fixed: Preflight ran out of Windows handles with Joystick → keys on.**
   The controller library sent every stick report to a hidden window that no
   one read, so an X-56 used up the 10,000 window-manager handles Windows allows

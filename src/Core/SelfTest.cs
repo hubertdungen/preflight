@@ -1066,6 +1066,7 @@ namespace Preflight.Core
                     var span = new WreckfestSpan(CarGames.Wreckfest2Exe, WreckfestSpan.Wreckfest2FirstTime, () => conf) { TestExeDir = dir, TestSettingsFile = conf, TestStoreDir = store };
                     var target = new Rect(-2560, 0, 7680, 1440);
                     var triple = Path.Combine(store, "wreckfest2-triple-settings.conf"); var aside = Path.Combine(store, "wreckfest2-normal-settings.conf");
+                    Assert(span.FirstStep(target)?.Contains("7680x1440") == true, "the one pick in the game not said before the first session");
                     // first session: nothing saved yet, so the file stays exactly as it is (the game refuses an edited one)
                     span.ApplyWide(exe, target);
                     Assert(File.ReadAllBytes(conf).SequenceEqual(normalBytes) && File.ReadAllBytes(aside).SequenceEqual(normalBytes) && span.Note.Contains("kept aside"), "first session: file changed, or not kept aside: " + span.Note);
@@ -1073,6 +1074,7 @@ namespace Preflight.Core
                     File.WriteAllBytes(conf, gameSaved);
                     span.Unprepare(exe);
                     Assert(File.ReadAllBytes(conf).SequenceEqual(normalBytes) && !File.Exists(aside), "normal settings not put back");
+                    Assert(span.FirstStep(target) == null, "the in-game pick still asked for after the game saved its triple settings");
                     Assert(File.ReadAllBytes(triple).SequenceEqual(gameSaved), "what the game saved in the triple session not kept");
                     Assert(!File.Exists(Path.Combine(dir, SpanHook.IniName)) && !File.Exists(Path.Combine(dir, SpanHook.DllName)), "helper left behind");
                     // second session: the game's own triple file goes in, byte for byte
