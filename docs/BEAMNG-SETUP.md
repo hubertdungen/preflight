@@ -2,23 +2,26 @@
 
 The catalogue includes Steam app 284160, normal launch, wheel/FFB/controller
 guidance, OpenTrack via native TrackIR, controller-software profile associations,
-control backup/restore, and experimental three-screen window preparation.
+control backup/restore, and an experimental Triple screen mode.
 
-## Native three-screen setup
+## Three-screen setup
 
-Follow BeamNG's [Multi-Monitor Render guide](https://documentation.beamng.com/tutorials/triple_monitor/):
-use three matching monitor models/types, Borderless, Surround/Eyefinity disabled,
-enable Multi-Monitor Render in Options → Display, adjust the side angles, Apply.
-Mixed physical panels remain outside the documented requirements even if DSR
-makes their resolutions equal.
+Preflight's Triple screen button sets BeamNG to **Window** mode at the row's
+size (7680x1440 on three 2560x1440 screens) in `settings/settings.json`, on the
+middle monitor, then starts the game and spreads its window over the three
+monitors. In Borderless the game fits itself back to one monitor whatever size
+it is given: on 2026-12-13 Preflight moved it back 24 times and gave up. The
+display mode, monitor, resolution, refresh rate and window placement are put
+back when the game closes (the game saves the 60 Hz it ran at in the wide
+window). Graphics settings are left alone.
 
-Preflight's experimental triple button prepares its normal equal-height row,
-launches BeamNG and spans the game window. It records/restores its own display
-and scaling changes on exit or cancellation through the existing session code.
-It does not set native multi-view flags, monitor angles or FOV, and does not
-rewrite BeamNG graphics files. Native options you enable in BeamNG remain your
-settings; disable Multi-Monitor Render there to return to a native single view.
-A wide game window is not proof of correctly projected independent side views.
+The picture is one wide view, stretched at the sides. BeamNG's own
+[Multi-Monitor Render](https://documentation.beamng.com/tutorials/triple_monitor/)
+draws each side with its own camera, but it documents three matching monitors
+in Borderless; Preflight neither uses nor sets it.
+
+BeamNG runs about six processes named `BeamNG.drive.x64`; only one has the
+window. Preflight follows the one with the window.
 
 ## OpenTrack and controllers
 
@@ -48,6 +51,9 @@ are supported; default is `%LOCALAPPDATA%\BeamNG\BeamNG.drive\current`.
 ## Validation status
 
 Build/self-tests check catalogue wiring, native tracking/output classification,
-experimental triple-mode metadata and user-folder parsing, using temporary INIs.
-No live BeamNG game, three-camera projection, wheel FFB or tracking test has been
-performed. Compatibility with the user's mixed-monitor rig needs a real session.
+triple-mode metadata, the settings.json change and its exact restore, and
+user-folder parsing, using temporary files. On 2026-12-13 BeamNG ran across three
+2560x1440 monitors in Window mode at 7680x1440 (DirectX 12 and Vulkan); the
+settings were written by hand while the cause was found, so Preflight's own
+switch still needs a real session. No wheel FFB or head-tracking test has been
+performed.

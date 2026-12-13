@@ -26,12 +26,21 @@ namespace Preflight.Core
     {
         public static Process FindProcess(string[] names)
         {
+            Process first = null;
             foreach (var n in names)
                 foreach (var p in Process.GetProcessesByName(n))
                 {
-                    try { if (!p.HasExited) return p; } catch { }
+                    try
+                    {
+                        if (p.HasExited) continue;
+                        // BeamNG.drive runs about six processes of one name and only one has a window (the rest draw its menus):
+                        // taking the first one waited for a window that never came (2026-12-13).
+                        if (MainWindow(p.Id) != IntPtr.Zero) return p;
+                        if (first == null) first = p;
+                    }
+                    catch { }
                 }
-            return null;
+            return first;
         }
 
         private static readonly System.Text.RegularExpressions.Regex Helper = new System.Text.RegularExpressions.Regex(

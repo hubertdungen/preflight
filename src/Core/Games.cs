@@ -333,15 +333,15 @@ namespace Preflight.Core
                     Id = "beamng-drive", Name = "BeamNG.drive", Tagline = "Soft-body vehicle simulation", SteamAppId = 284160,
                     Detect = () => Steam.GameDir(284160), Tracking = HeadTrack.TrackIR, Wheel = BeamNg.WheelGuide(),
                     Processes = new[] { "BeamNG.drive.x64" }, Launchers = new[] { "BeamNG.drive", "BeamNG.drive.launcher" },
-                    PlayNormal = g => Steam.Run(284160), Controls = BeamNg.ControlFiles,
+                    PlayNormal = g => Steam.Run(284160), Controls = BeamNg.ControlFiles, Wide = new BeamNgSettingsJson(),
                     Modes =
                     {
                         Play(),
                         Triple(ModeKind.HubTriple, null, true,
-                            "Experimental window span with BeamNG's own multi-monitor renderer. First set Options → Display → Borderless and Multi-Monitor Render in the game, adjust the side-view angles and Apply Display Settings. Preflight prepares the monitor row, spans the game window and restores its display changes on exit. It does not enable native rendering or guess monitor angles. Mixed monitor models/types are outside BeamNG's documented requirements; this setup has not been tested here.", experimental: true)
+                            "Runs BeamNG in Window mode at the row's size (e.g. 7680x1440) and spreads it over the three monitors: one wide picture. In Borderless the game keeps fitting itself back to one monitor. Your own display settings (mode, monitor, resolution, refresh rate) come back when you quit; graphics settings are left as they are. BeamNG's own Multi-Monitor Render is not needed for this.", experimental: true)
                     },
-                    LaunchHint = g => "In the BeamNG launcher choose normal play. Native TrackIR/OpenTrack must start before the game. For triple screen, configure Borderless and Multi-Monitor Render once in Options → Display.",
-                    Notes = "Native multi-monitor rendering is experimental and documented for three matching monitors, Borderless mode and Surround/Eyefinity disabled. Preflight's mixed-monitor row and native camera/FFB require local verification. Controls are backed up from the documented user-folder location; no bindings or graphics configuration are invented."
+                    LaunchHint = g => "In the BeamNG launcher choose normal play. Native TrackIR/OpenTrack must start before the game.",
+                    Notes = "Triple screen uses Window mode at the row's size, the one way the game spanned three monitors here (2026-12-13). Head tracking and force feedback still need trying in game. Controls are backed up from the documented user-folder location; no bindings or graphics configuration are invented."
                 },
                 new GameDef
                 {

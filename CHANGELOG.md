@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **BeamNG.drive: Triple screen now spans the three monitors.** In Borderless
+  the game kept fitting itself back to one monitor (Preflight moved it 24 times
+  and gave up). For the session Preflight now sets Window mode at the row's size
+  on the middle monitor in BeamNG's settings.json, and puts the player's mode,
+  monitor, resolution, refresh rate and window placement back when the game
+  closes. Preflight also follows the BeamNG process that has the window: the
+  game runs about six with that name, and taking the first one could wait for a
+  window that never came. Spanning in Window mode was seen working on
+  2026-12-13; Preflight's own switch is not yet tried in game.
 - **Wreckfest 2: the one setting to pick in the game is said up front.** Until
   the game has saved its own triple settings, the game card and a message before
   Triple screen starts say to pick Windowed and the row's resolution (7680x1440

@@ -117,6 +117,31 @@ namespace Preflight.Core
                 finally { try { Directory.Delete(bin, true); } catch { } }
             });
 
+            Check("BeamNG settings.json: Window mode at the row's size, own values back (temp copy)", () =>
+            {
+                var a = new BeamNgSettingsJson { PrimaryDevice = () => @"\\.\DISPLAY1" };
+                const string json = "{\n  \"AudioAeroVol\":0.8,\n  \"GraphicDisplayDriver\":\"//./DISPLAY2\",\n  \"GraphicDisplayModes\":\"Borderless\",\n  \"GraphicDisplayRefreshRates\":165,\n  \"GraphicDisplayResolutions\":\"2560 1440\",\n  \"WindowPlacement\":\"0 1 -1 -1 -1 -1 0 0 1440 2560\",\n  \"uiUpscaling\":0\n}";
+                RoundTrip(a, json, new[] { "\"GraphicDisplayModes\":\"Window\"", "\"GraphicDisplayResolutions\":\"7680 1440\"", "\"GraphicDisplayDriver\":\"//./DISPLAY1\"",
+                    "\"WindowPlacement\":\"0 1 -1 -1 -1 -1 -2560 0 1440 5120\"", "\"GraphicDisplayRefreshRates\":165", "\"uiUpscaling\":0" });
+                // Keys the game has not saved yet are added for the session and taken away after.
+                RoundTrip(a, "{\n  \"AudioAeroVol\":0.8\n}", new[] { "\"GraphicDisplayModes\":\"Window\"", "\"AudioAeroVol\":0.8" });
+                // The game writes the rate it ran at (60 in the wide window) when it closes: the player's own comes back.
+                var tmp = Path.Combine(Path.GetTempPath(), $"preflight-beam-{Guid.NewGuid():N}.json");
+                try
+                {
+                    File.WriteAllText(tmp, json, new UTF8Encoding(false));
+                    var target = new Rect(-2560, 0, 7680, 1440);
+                    var old = a.PreviewOld(tmp, target);
+                    a.ApplyWide(tmp, target);
+                    File.WriteAllText(tmp, File.ReadAllText(tmp).Replace("\"GraphicDisplayRefreshRates\":165", "\"GraphicDisplayRefreshRates\":60"), new UTF8Encoding(false));
+                    a.Restore(tmp, old);
+                    var back = File.ReadAllText(tmp);
+                    if (back != json) throw new Exception("after the game saved 60 Hz, restore differs:\n" + back);
+                }
+                finally { File.Delete(tmp); }
+                return "Window 7680x1440 on the middle monitor for the session; mode, monitor, size, rate and placement back after";
+            });
+
             Check("PreflightSpan helper: placed, forwards version.dll, removed, never replaces another mod's (temp folder)", () =>
             {
                 var bin = Path.Combine(Path.GetTempPath(), "preflight-span-" + Guid.NewGuid().ToString("N"));
@@ -1162,7 +1187,7 @@ namespace Preflight.Core
             Check("BeamNG catalogue and documented user-folder resolution", () =>
             {
                 var game = GameCatalog.Find("beamng-drive"); Assert(game != null && game.SteamAppId == 284160 && game.Tracking == HeadTrack.TrackIR && game.Wheel != null && game.Controls != null, "features missing");
-                Assert(game.Modes.Any(m => m.NeedsWideRow && m.Experimental) && game.Wide == null, "native triple setup must not invent graphics settings");
+                Assert(game.Modes.Any(m => m.NeedsWideRow && m.Experimental) && game.Wide is BeamNgSettingsJson, "triple screen must switch BeamNG to Window mode");
                 Assert(!WheelForce.Offered(game) && !ForceGain.Offered(game), "unexpected centring/amplifier");
                 var dir = Path.Combine(Path.GetTempPath(), "preflight-beam-test-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
                 try
@@ -1174,7 +1199,7 @@ namespace Preflight.Core
                     File.WriteAllText(ini, "userFolder=\nversion=0.38\n"); Assert(BeamNg.UserFolder(ini) == Path.Combine(dir, "BeamNG.drive", "current"), "empty user folder must not consume the next setting");
                 }
                 finally { Directory.Delete(dir, true); }
-                return "catalogue, native TrackIR, controller profiles/backups and experimental window span; actual game/three-view rendering not tested";
+                return "catalogue, native TrackIR, controller profiles/backups and Window-mode triple screen; head tracking and wheel not tested in game";
             });
             Check("OpenTrack switch off removes only matching game detection (in memory)", () =>
             {
@@ -1296,7 +1321,7 @@ namespace Preflight.Core
                 var wide = File.ReadAllText(tmp);
                 foreach (var e in expectAfterApply) if (!wide.Contains(e)) throw new Exception($"after apply, missing {e}: {wide}");
                 foreach (var e in expectGone ?? new string[0]) if (wide.Contains(e)) throw new Exception($"after apply, still has {e}: {wide}");
-                if (a is SnowRunnerVideoCfg) Json.Parse(wide);
+                if (a is SnowRunnerVideoCfg || a is BeamNgSettingsJson) Json.Parse(wide);
                 a.Restore(tmp, old);
                 a.Unprepare(tmp);
                 var back = File.ReadAllText(tmp);

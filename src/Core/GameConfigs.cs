@@ -188,6 +188,60 @@ namespace Preflight.Core
         }
     }
 
+    /// <summary>
+    /// BeamNG.drive: settings\settings.json in its user folder (flat JSON the game writes again when it closes). In Borderless
+    /// the game fits itself back to one monitor whatever size it is given (2026-12-13: Preflight moved it 24 times and gave up),
+    /// while Window mode at the row's size spans all three. So the session runs in Window mode and the player's values come back after.
+    /// </summary>
+    public sealed class BeamNgSettingsJson : ConfigAdapter
+    {
+        public override string Describe => "BeamNG settings.json";
+        public override string MissingHint => "Start BeamNG.drive once the normal way so it creates its settings file.";
+        public override string FindFile(GameDef g)
+        {
+            var f = Path.Combine(BeamNg.UserDirectory, "settings", "settings.json");
+            return File.Exists(f) ? f : null;
+        }
+
+        /// <summary>The middle monitor as Windows names it (\\.\DISPLAY1). The self-test sets its own.</summary>
+        public Func<string> PrimaryDevice { get; set; } = () => Displays.Snapshot().FirstOrDefault(m => m.Primary)?.Device;
+
+        // WindowPlacement is "flags showCmd minX minY maxX maxY left top bottom right": the game saved "... -2560 0 1440 0" on the left monitor.
+        protected override IEnumerable<(string key, string value)> WideValues(Rect t)
+        {
+            var v = new List<(string key, string value)>
+            {
+                ("GraphicDisplayModes", "\"Window\""),
+                ("GraphicDisplayResolutions", $"\"{t.Width} {t.Height}\""),
+                ("WindowPlacement", $"\"0 1 -1 -1 -1 -1 {t.X} {t.Y} {t.Y + t.Height} {t.X + t.Width}\""),
+            };
+            string dev = null;
+            try { dev = PrimaryDevice?.Invoke(); } catch { }
+            if (!string.IsNullOrEmpty(dev)) v.Add(("GraphicDisplayDriver", "\"" + dev.Replace('\\', '/') + "\""));
+            return v;
+        }
+
+        // The game saves the refresh rate it ran at when it closes (60 in the wide window): keep the player's own to put back.
+        private const string RateKey = "GraphicDisplayRefreshRates";
+        protected override IEnumerable<(string key, string value)> ValuesFor(string file, Rect t)
+        {
+            var v = WideValues(t).ToList();
+            var rate = Read(file, new[] { RateKey })[RateKey];
+            if (rate != null) v.Add((RateKey, rate));
+            return v;
+        }
+        protected override Regex KeyPattern(string key) => new Regex($"\"{key}\"\\s*:\\s*(\"[^\"]*\"|-?[0-9.eE+-]+|true|false)");
+        protected override string Format(string key, string value) => $"\"{key}\":{value}";
+        protected override string Insert(string text, string key, string value)
+        {
+            int i = text.IndexOf('{');
+            return i < 0 ? text : text.Insert(i + 1, Format(key, value) + ",");
+        }
+        // Inserting or removing keys may leave ",,", "{," or ",}" behind: keep the JSON valid.
+        protected override string Tidy(string json) =>
+            Regex.Replace(Regex.Replace(Regex.Replace(json, ",(\\s*,)+", ","), "\\{\\s*,", "{"), ",\\s*\\}", "}");
+    }
+
     /// <summary>SnowRunner: Steam userdata\&lt;account&gt;\1465360\remote\video.cfg (JSON, keys under "Video").</summary>
     public sealed class SnowRunnerVideoCfg : ConfigAdapter
     {
