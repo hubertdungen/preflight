@@ -1656,6 +1656,7 @@ namespace Preflight
         public static bool DemoLaunch, DemoTop;
         public static string UpdatedFrom;      // set when started by the copy that just updated itself
         public static bool StartedWithWindows;  // --startup: opens minimised, and comes forward once if a session left things changed
+        private volatile bool _closed;          // set once the window is gone (the Stop and close watchdog checks it)
 
         /// <summary>Opens a game's page for a screenshot, or plays its launch screen with sample steps. Nothing is started or changed.</summary>
         private async Task DemoAsync()
@@ -1910,6 +1911,15 @@ namespace Preflight
                     _closeWhenDone = true;
                     _cts?.Cancel();
                     SessionStatus.Text = "Stopping and putting everything back, then closing…";
+                    // A session that cannot finish (Windows refusing Preflight's timers, a call that never returns) must not keep
+                    // Preflight open. Every change was recorded before it was made, so the next start offers to put it back.
+                    Task.Run(async () =>
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(30));
+                        if (_closed) return;
+                        Log.Warn("The session did not stop within 30 s of Stop and close; closing anyway. The next start offers to put everything back.");
+                        Environment.Exit(0);
+                    });
                 }
             }
             base.OnClosing(e);
@@ -1917,6 +1927,7 @@ namespace Preflight
 
         protected override void OnClosed(EventArgs e)
         {
+            _closed = true;
             try { StickKeys.Stop().Wait(250); } catch { }
             OpenTrackHealth.Warning -= OnOpenTrackHealthWarning;
             RudderMix.Stop();

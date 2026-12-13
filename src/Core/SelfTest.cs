@@ -874,6 +874,17 @@ namespace Preflight.Core
                 }
                 finally { foreach (var d in devices ?? new List<FlightInput.Device>()) d.Dispose(); done.Set(); }
             });
+            Check("a launcher left open after a drive ends the session (this process stands in for the launcher)", () =>
+            {
+                var said = new List<string>();
+                var o = new WaitOptions { ProcessNames = new string[0], Finder = () => null, LauncherNames = new[] { Process.GetCurrentProcess().ProcessName }, LauncherIdleSeconds = 2 };
+                var clock = Stopwatch.StartNew(); bool ended = false;
+                try { WindowSpan.WaitForWindow(o, CancellationToken.None, said.Add); }
+                catch (SessionCancelledException) { ended = true; }
+                Assert(ended && clock.Elapsed.TotalSeconds < 10, "the wait did not end");
+                Assert(said.Any(s => s.Contains("Triple screen again")), "nothing told the player why");
+                return $"ended after {clock.Elapsed.TotalSeconds:0.0} s with the launcher still open, and said why";
+            });
             Check("SnowRunner camera troubleshooting disable is respected", () =>
             {
                 var dir = Path.Combine(Path.GetTempPath(), "preflight-camera-disabled-" + Guid.NewGuid().ToString("N"));

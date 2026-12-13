@@ -17,6 +17,7 @@ namespace Preflight.Core
         public string[] LauncherNames;         // launcher process names (no time limit while one runs)
         public int IdleSeconds = 240;          // limit while neither launcher nor game runs
         public int LauncherGraceSeconds = 30;  // after a launcher closes without starting the game
+        public int LauncherIdleSeconds;        // >0: end the wait when only the launcher stays open this long (back in it after a drive)
         public bool WaitForResponsiveWindow;   // a startup window alone does not mean it is safe to resize
     }
 
@@ -82,7 +83,7 @@ namespace Preflight.Core
         public static (Process proc, IntPtr hwnd) WaitForWindow(WaitOptions o, CancellationToken ct, Action<string> status)
         {
             var deadline = DateTime.Now.AddSeconds(o.IdleSeconds);
-            var lastNote = DateTime.MinValue; bool sawLauncher = false; DateTime? launcherGone = null;
+            var lastNote = DateTime.MinValue; bool sawLauncher = false; DateTime? launcherGone = null, launcherOnly = null;
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
@@ -96,6 +97,14 @@ namespace Preflight.Core
                 if (launcher || p != null)
                 {
                     sawLauncher |= launcher; launcherGone = null; deadline = DateTime.Now.AddSeconds(o.IdleSeconds);
+                    // A launcher that stays open (or sits in the tray) would otherwise keep the session, and the changed monitors, for hours.
+                    if (p != null) launcherOnly = null;
+                    else if (launcherOnly == null) launcherOnly = DateTime.Now;
+                    else if (o.LauncherIdleSeconds > 0 && (DateTime.Now - launcherOnly.Value).TotalSeconds >= o.LauncherIdleSeconds)
+                    {
+                        status($"The launcher has been open {Math.Max(1, o.LauncherIdleSeconds / 60)} minute(s) without the game, so the session ends here and everything goes back. Press Triple screen again for the next drive.");
+                        throw new SessionCancelledException("The launcher stayed open without the game.");
+                    }
                     if ((DateTime.Now - lastNote).TotalSeconds >= 30)
                     {
                         status(p != null ? (o.WaitForResponsiveWindow

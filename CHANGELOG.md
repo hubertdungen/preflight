@@ -9,6 +9,12 @@
   or windows and wrote the same error thousands of times. The library now reads
   devices on its own thread. A self-test reads the connected controllers and
   checks the count stays put, and an error that repeats is logged once a minute.
+- **A session no longer stays open with no game.** Back in a launcher after a
+  drive (Content Manager, for example, which can sit in the tray), Preflight
+  waits 20 minutes for the next drive, then puts everything back. And when
+  "Stop and close" cannot finish within 30 seconds, Preflight closes anyway:
+  everything was recorded before it changed, so the next start offers to put
+  it back.
 - **Start with Windows.** A new item in the menu. Preflight opens minimised
   when you sign in, and comes forward by itself when a game session left your
   monitors changed (after a crash or a reset, for example).

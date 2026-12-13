@@ -272,6 +272,7 @@ namespace Preflight.Core
                 for (int run = 0; ; run++)
                 {
                     Process proc; IntPtr hwnd;
+                    wait.LauncherIdleSeconds = run > 0 ? 20 * 60 : 0;   // back in the launcher after a drive: 20 minutes, then put things back
                     try { (proc, hwnd) = WindowSpan.WaitForWindow(wait, ct, Say); }
                     catch (SessionCancelledException) when (run > 0) { break; }   // launcher closed after a drive: done
                     var first = WindowSpan.GetRect(hwnd);
