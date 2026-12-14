@@ -910,6 +910,35 @@ namespace Preflight.Core
                 Assert(said.Any(s => s.Contains("Triple screen again")), "nothing told the player why");
                 return $"ended after {clock.Elapsed.TotalSeconds:0.0} s with the launcher still open, and said why";
             });
+            Check("the launcher wait has a 20-minute limit only when the session changed the monitors", () =>
+            {
+                Assert(!Session.MonitorsChanged(new SessionState()), "monitors as they were, yet a limit");
+                Assert(Session.MonitorsChanged(new SessionState { DisplaysChanged = true }), "a monitor mode change, yet no limit");
+                Assert(Session.MonitorsChanged(new SessionState { ScaleRestore = new Dictionary<string, int> { [@"\\.\DISPLAY2"] = 125 } }), "a scale change, yet no limit");
+                return "no change: waits while the launcher is open; mode or scale changed: 20 minutes";
+            });
+            Check("Fit again: a press reaches the watching session, which says when there is no window to move (opens no window)", () =>
+            {
+                var me = Process.GetCurrentProcess();
+                if (WindowSpan.MainWindow(me.Id) != IntPtr.Zero) return "skipped: a Preflight window is open, and the watch would move it";
+                var said = new List<string>();
+                using (var cts = new CancellationTokenSource())
+                {
+                    var watch = System.Threading.Tasks.Task.Run(() => WindowSpan.Watch(me, IntPtr.Zero, new Rect(-30000, 0, 640, 360), true, cts.Token, s => { lock (said) said.Add(s); }));
+                    var clock = Stopwatch.StartNew();
+                    while (!WindowSpan.Watching && clock.Elapsed.TotalSeconds < 5) Thread.Sleep(50);
+                    Assert(WindowSpan.Watching, "the watch did not say it keeps a window");
+                    WindowSpan.RefitRequested.Set();
+                    bool heard = false;
+                    while (!heard && clock.Elapsed.TotalSeconds < 8) { lock (said) heard = said.Any(s => s.StartsWith("Fit again")); if (!heard) Thread.Sleep(50); }
+                    var took = clock.Elapsed.TotalSeconds;
+                    cts.Cancel();
+                    Assert(watch.Wait(5000), "the watch did not stop when the session ended");
+                    Assert(!WindowSpan.Watching, "still marked as watching after the session ended");
+                    Assert(heard, "the press was not acted on");
+                    return $"press acted on within {took:0.0} s; the watch stopped and cleared its flag";
+                }
+            });
             Check("SnowRunner camera troubleshooting disable is respected", () =>
             {
                 var dir = Path.Combine(Path.GetTempPath(), "preflight-camera-disabled-" + Guid.NewGuid().ToString("N"));

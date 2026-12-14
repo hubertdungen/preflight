@@ -24,6 +24,14 @@ namespace Preflight.Core
     /// <summary>Finds a game's window and keeps it on the requested rectangle through normal top-level window APIs.</summary>
     public static class WindowSpan
     {
+        /// <summary>
+        /// Set by "Fit to the screens again" (the button, or Ctrl+Alt+F in game): the watch puts the game window back at once, even
+        /// after it stopped correcting a game that kept moving it. For a window that snapped to one monitor or got its frame back.
+        /// </summary>
+        public static readonly AutoResetEvent RefitRequested = new AutoResetEvent(false);
+        /// <summary>True while a triple session keeps a game window in place, so a refit has a window to act on.</summary>
+        public static volatile bool Watching;
+
         public static Process FindProcess(string[] names)
         {
             Process first = null;
@@ -216,23 +224,52 @@ namespace Preflight.Core
         public static void Watch(Process p, IntPtr hwnd, Rect target, bool correct, CancellationToken ct, Action<string> status)
         {
             int consecutive = 0;
-            while (true)
+            RefitRequested.Reset();   // a press from before this drive must not move the new window
+            Watching = correct;
+            try
             {
-                if (ct.IsCancellationRequested) return;
-                try { p.Refresh(); if (p.HasExited) return; } catch { return; }
-                if (correct)
+                while (true)
                 {
-                    var h = MainWindow(p.Id);
-                    if (h != IntPtr.Zero) hwnd = h;
-                    var r = GetRect(hwnd);
-                    if (r != null && !Native.IsHungAppWindow(hwnd) && r.Width > 300 && (!r.Close(target, 2) || HasFrame(hwnd)))
+                    if (ct.IsCancellationRequested) return;
+                    try { p.Refresh(); if (p.HasExited) return; } catch { return; }
+                    if (correct)
                     {
-                        if (++consecutive <= 5) { try { Place(hwnd, target, true); status("Window drifted; put it back."); } catch { } }
+                        var h = MainWindow(p.Id);
+                        if (h != IntPtr.Zero) hwnd = h;
+                        var r = GetRect(hwnd);
+                        if (r != null && !Native.IsHungAppWindow(hwnd) && r.Width > 300 && (!r.Close(target, 2) || HasFrame(hwnd)))
+                        {
+                            if (++consecutive <= 5) { try { Place(hwnd, target, true); status("Window drifted; put it back."); } catch { } }
+                        }
+                        else consecutive = 0;
                     }
-                    else consecutive = 0;
+                    // Waits on the refit button instead of the process: an exit is seen on the next turn, at most 2 s later.
+                    if (RefitRequested.WaitOne(2000) && correct && !ct.IsCancellationRequested)
+                    {
+                        consecutive = 0;   // corrections start over after a fit asked for by hand
+                        Refit(p, hwnd, target, status);
+                    }
                 }
-                p.WaitForExit(2000);
             }
+            finally { Watching = false; }
+        }
+
+        /// <summary>
+        /// One fit asked for by the player: the window back on the row without its frame, brought to the front, then the focus
+        /// messages Alt+Tab sends so the game sets its mouse and picture up again for that size.
+        /// </summary>
+        public static bool Refit(Process p, IntPtr hwnd, Rect target, Action<string> status, bool toFront = true)
+        {
+            try { p.Refresh(); if (p.HasExited) return false; } catch { return false; }
+            var h = MainWindow(p.Id);
+            if (h != IntPtr.Zero) hwnd = h;
+            if (hwnd == IntPtr.Zero || !Native.IsWindow(hwnd)) { status("Fit again: the game has no window to move right now."); return false; }
+            if (Native.IsHungAppWindow(hwnd)) { status("Fit again: the game is not responding right now. Try again in a moment."); return false; }
+            try { Place(hwnd, target, true); }
+            catch (InvalidOperationException ex) { status("Fit again: " + ex.Message); return false; }
+            if (toFront) { Native.SetForegroundWindow(hwnd); Thread.Sleep(300); Refocus(hwnd); }
+            status($"Fitted {p.ProcessName} to {target} again.");
+            return true;
         }
 
         public static bool SameFile(string a, string b)

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Fit to the screens again, mid-drive.** While a triple session runs,
+  Preflight shows a "Fit to the screens again" button, and Ctrl+Alt+F does the
+  same from inside the game. It puts the game window back over the three
+  monitors without its title bar, brings it to the front and sends it the focus
+  messages Alt+Tab sends. This works even after Preflight has stopped
+  correcting a game that kept moving its window. Not yet tried in game.
+- **A session no longer ends after 20 minutes back in Content Manager when it
+  changed no monitor.** On 2026-12-14 a session that had only written Assetto
+  Corsa's video.ini ended while the player was picking a server, so the next
+  drive opened on one monitor. The 20-minute limit now applies only when
+  Preflight changed a monitor's mode or scale.
 - **BeamNG.drive: Triple screen now spans the three monitors.** In Borderless
   the game kept fitting itself back to one monitor (Preflight moved it 24 times
   and gave up). For the session Preflight now sets Window mode at the row's size

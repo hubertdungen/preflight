@@ -272,7 +272,10 @@ namespace Preflight.Core
                 for (int run = 0; ; run++)
                 {
                     Process proc; IntPtr hwnd;
-                    wait.LauncherIdleSeconds = run > 0 ? 20 * 60 : 0;   // back in the launcher after a drive: 20 minutes, then put things back
+                    // Back in the launcher after a drive. Monitors changed: 20 minutes, then put things back. Monitors as they
+                    // were: wait as long as the launcher is open. Content Manager stays open a long time while you pick a server,
+                    // and ending the session then sent the next drive to one monitor (2026-12-14).
+                    wait.LauncherIdleSeconds = run > 0 && MonitorsChanged(state) ? 20 * 60 : 0;
                     try { (proc, hwnd) = WindowSpan.WaitForWindow(wait, ct, Say); }
                     catch (SessionCancelledException) when (run > 0) { break; }   // launcher closed after a drive: done
                     var first = WindowSpan.GetRect(hwnd);
@@ -302,7 +305,8 @@ namespace Preflight.Core
                     WindowSpan.Watch(proc, hwnd, plan.Target, true, ct, Say);
                     Say($"{g.Name} closed.");
                     if (!g.AgainFromLauncher || !WindowSpan.AnyRunning(g.Launchers)) break;
-                    Say("Back in the launcher: the next drive is spread over the three monitors too. Close the launcher to put everything back.");
+                    Say("Back in the launcher: the next drive is spread over the three monitors too. Close the launcher to put everything back" +
+                        (MonitorsChanged(state) ? "; after 20 minutes without a drive it goes back by itself." : "."));
                 }
             }
             finally
@@ -329,6 +333,9 @@ namespace Preflight.Core
             Say($"{g.Name} will draw {plan.Target.Width}x{plan.Target.Height}, {times:0.#}x the pixels of your main monitor, so expect fewer fps than usual. " +
                 "If it stutters, lower anti-aliasing first (MSAA and supersampling grow fastest with width; TAA or FXAA are light), then shadows and view distance." + mem);
         }
+
+        /// <summary>The session switched a monitor's mode or scale, so it should not stay open for hours in a launcher.</summary>
+        internal static bool MonitorsChanged(SessionState s) => s.DisplaysChanged || (s.ScaleRestore != null && s.ScaleRestore.Count > 0);
 
         private SpanPlan PrepareDisplays(ModeDef m, SessionState state)
         {

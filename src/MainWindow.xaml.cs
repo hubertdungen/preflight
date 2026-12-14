@@ -690,12 +690,44 @@ namespace Preflight
             Settings.Current.LastGame = g.Id; Settings.Current.Save();
             bool minimize = m.NeedsWideRow && Settings.Current.MinimizeWhilePlaying;
             string title = m.Kind == ModeKind.Play ? $"Starting {g.Name}" : $"{g.Name}  ·  {m.Label}";
+            bool refit = m.Kind == ModeKind.HubTriple;
+            if (refit) StartRefit();
             await RunBusy(title, m.Glyph, async (say, ct) =>
             {
                 var s = new Session();
                 s.Status += say;
                 await s.Run(g, m, ct).ConfigureAwait(false);
             }, minimize, autoHide: m.Kind == ModeKind.Play || m.Kind == ModeKind.Bridge, launch: m.Kind == ModeKind.Bridge ? null : vm);
+            if (refit) StopRefit();
+        }
+
+        // ================= fit the game to the screens again =================
+
+        private const int RefitHotkeyId = 0x5046;
+        private bool _refitHotkey;
+
+        /// <summary>While a triple session runs: the "Fit to the screens again" button, and Ctrl+Alt+F for the same from inside the game.</summary>
+        private void StartRefit()
+        {
+            RefitButton.Visibility = Visibility.Visible;
+            var hwnd = new WindowInteropHelper(this).Handle;
+            _refitHotkey = hwnd != IntPtr.Zero && Native.RegisterHotKey(hwnd, RefitHotkeyId, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, 0x46);
+            if (!_refitHotkey) Log.Warn("Ctrl+Alt+F is taken by another program: use the \"Fit to the screens again\" button in Preflight instead.");
+        }
+
+        private void StopRefit()
+        {
+            RefitButton.Visibility = Visibility.Collapsed;
+            if (_refitHotkey) Native.UnregisterHotKey(new WindowInteropHelper(this).Handle, RefitHotkeyId);
+            _refitHotkey = false;
+        }
+
+        private void Refit_Click(object sender, RoutedEventArgs e) => RequestRefit();
+
+        private void RequestRefit()
+        {
+            if (!WindowSpan.Watching) { AddLine("Fit again: the game window is not up yet, or Preflight is still placing it."); return; }
+            WindowSpan.RefitRequested.Set();
         }
 
         private void RunTool(ToolDef t, string args, string label) =>
@@ -1786,6 +1818,8 @@ namespace Preflight
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             const int WM_DEVICECHANGE = 0x0219, DBT_DEVNODES_CHANGED = 0x0007, DBT_DEVICEARRIVAL = 0x8000, DBT_DEVICEREMOVECOMPLETE = 0x8004;
+            const int WM_HOTKEY = 0x0312;
+            if (msg == WM_HOTKEY && wParam.ToInt32() == RefitHotkeyId) { RequestRefit(); handled = true; return IntPtr.Zero; }
             if (msg == WM_DEVICECHANGE)
             {
                 int w = wParam.ToInt32();
