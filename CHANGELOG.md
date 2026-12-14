@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Triple screen on a game that is already open.** Before, Triple screen asked
+  to close the game first, so a game started by something else (BeamNG.drive
+  from the BeamMP launcher, a server client, a shortcut) could not be spread.
+  Now it switches the side monitors, spreads the open game's window over the
+  row and puts the monitors back when the game closes. The game's settings
+  file, head tracking and controllers are left as they are. A game in
+  Borderless or Fullscreen may put its window back: Preflight then says to
+  pick Windowed in the game and press Ctrl+Alt+F. For games Preflight spreads
+  itself; X4, Star Citizen and the others that use a companion tool still need
+  a fresh start. Not yet tried in game.
 - **Fit to the screens again, mid-drive.** While a triple session runs,
   Preflight shows a "Fit to the screens again" button, and Ctrl+Alt+F does the
   same from inside the game. It puts the game window back over the three
