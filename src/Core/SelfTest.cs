@@ -939,6 +939,14 @@ namespace Preflight.Core
                     return $"press acted on within {took:0.0} s; the watch stopped and cleared its flag";
                 }
             });
+            Check("Triple screen takes a game that is already open", () =>
+            {
+                var hub = new ModeDef { Kind = ModeKind.HubTriple }; var tool = new ModeDef { Kind = ModeKind.ToolTriple };
+                Assert(Session.Adopts(hub, true), "an open game was not taken");
+                Assert(!Session.Adopts(hub, false), "a closed game was taken as open");
+                Assert(!Session.Adopts(tool, true), "a companion tool's mode took an open game: its resolution is applied at start");
+                return "Preflight's own mode takes it; a companion tool's mode still asks to close the game";
+            });
             Check("SnowRunner camera troubleshooting disable is respected", () =>
             {
                 var dir = Path.Combine(Path.GetTempPath(), "preflight-camera-disabled-" + Guid.NewGuid().ToString("N"));

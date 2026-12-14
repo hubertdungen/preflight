@@ -34,8 +34,13 @@ namespace Preflight.Core
         {
             var prev = Native.SetThreadDpiAwarenessContext(Native.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             bool completed = false;
+            // The game is already open (started by another launcher, a server client such as BeamMP, or by hand): only its
+            // window and the monitors change. Nothing that is read when a game starts is prepared again under a running game.
+            bool adopt = Adopts(m, g.IsRunning());
             try
             {
+                if (adopt) Say($"{g.Name} is already running: Preflight fits its window to the screens and leaves head tracking, controllers and the game's settings as they are.");
+                else {
                 if (g.Id == "snowrunner")
                 {
                     var hyperX = HyperXHid.Scan();
@@ -67,6 +72,7 @@ namespace Preflight.Core
                     try { var w = g.Warning(g); if (w != null) Say($"{w.Value.title}. {w.Value.more}"); }
                     catch (Exception ex) { Log.Warn($"{g.Name}: checking the game's files failed: {ex.Message}"); }
                 }
+                }
                 switch (m.Kind)
                 {
                     case ModeKind.Play: PlayNormal(g); break;
@@ -78,7 +84,7 @@ namespace Preflight.Core
             }
             finally
             {
-                if (!completed || ct.IsCancellationRequested)
+                if (!adopt && (!completed || ct.IsCancellationRequested))
                 {
                     RudderMix.Stop();
                     _ = StickKeys.Stop(g.Id);
@@ -238,10 +244,13 @@ namespace Preflight.Core
 
         // ---------- triple screen done by Preflight itself ----------
 
+        /// <summary>Triple screen on a game that is already open takes that game as it is, instead of asking to close it.</summary>
+        internal static bool Adopts(ModeDef m, bool running) => running && m.Kind == ModeKind.HubTriple;
+
         private void HubTriple(GameDef g, ModeDef m, CancellationToken ct)
         {
             var dir = g.InstallDir() ?? throw new InvalidOperationException($"{g.Name} is not installed.");
-            if (g.IsRunning()) throw new InvalidOperationException($"Close {g.Name} first: the wide window size is read when the game starts.");
+            bool adopt = g.IsRunning();
             TidyLeftovers(m);
 
             var state = new SessionState { GameId = g.Id, ModeId = m.Id, Started = DateTime.Now.ToString("s") };
@@ -251,7 +260,7 @@ namespace Preflight.Core
             {
                 var plan = PrepareDisplays(m, state);
                 LoadHint(g, plan);
-                if (g.Wide != null)
+                if (g.Wide != null && !adopt)
                 {
                     var file = g.Wide.FindFile(g) ?? throw new InvalidOperationException(g.Wide.MissingHint);
                     Files.Backup(file, g.Id);
@@ -262,9 +271,12 @@ namespace Preflight.Core
                     if (g.Wide.LauncherRewrites) guard = new ConfigGuard(g.Wide, file, plan.Target, Say);
                 }
 
-                Say($"Starting {g.Name}…");
-                g.Launch();
-                if (g.LaunchHint != null) Say(g.LaunchHint(g));
+                if (!adopt)
+                {
+                    Say($"Starting {g.Name}…");
+                    g.Launch();
+                    if (g.LaunchHint != null) Say(g.LaunchHint(g));
+                }
 
                 var wait = new WaitOptions { ProcessNames = g.Processes, LauncherNames = g.Launchers, IdleSeconds = 300,
                     WaitForResponsiveWindow = g.Id == "snowrunner" };
@@ -283,7 +295,7 @@ namespace Preflight.Core
                         Say($"{g.Name} opened at {first.Width}x{first.Height}, the launcher's own size: it read its settings before Preflight could put " +
                             $"{plan.Target.Width}x{plan.Target.Height} back. If the picture looks stretched, go back to the launcher and press Drive again.");
                     var narrowHint = g.Wide?.NarrowPictureHint;
-                    if (narrowHint != null && SpanHook.ActiveExe != null &&
+                    if (!adopt && narrowHint != null && SpanHook.ActiveExe != null &&
                         !SpanHook.WaitForWidePicture(SpanHook.ActiveExe, proc, plan.Target, g.Name,
                                                      string.Format(narrowHint, $"{plan.Target.Width}x{plan.Target.Height}"), ct, Say))
                     {
@@ -295,8 +307,22 @@ namespace Preflight.Core
                         break;
                     }
                     Say($"Found {proc.ProcessName}. Spreading its window to {plan.Target}…");
-                    hwnd = WindowSpan.Stabilize(proc, hwnd, plan.Target, 45, 25, ct, Say, refocus: g.Wide?.RefocusAfterMove == true);
-                    Say($"{g.Name} spans {plan.Target.Width}x{plan.Target.Height}. " + (g.Id == "snowrunner"
+                    bool settled = true;
+                    if (!adopt) hwnd = WindowSpan.Stabilize(proc, hwnd, plan.Target, 45, 25, ct, Say, refocus: g.Wide?.RefocusAfterMove == true);
+                    else
+                    {
+                        // A game taken mid-play was not started with the wide size, so it may put its own window back. Then the
+                        // session stays: the player switches the game to a window and presses Fit again.
+                        try { hwnd = WindowSpan.Stabilize(proc, hwnd, plan.Target, 10, 8, ct, Say, refocus: true); }
+                        catch (InvalidOperationException) when (!ct.IsCancellationRequested && WindowSpan.AnyRunning(g.Processes))
+                        {
+                            settled = false;
+                            Say($"{g.Name} keeps putting its window back on one screen. In its video options pick Windowed (not Borderless or Fullscreen), " +
+                                "then press Ctrl+Alt+F in the game, or \"Fit to the screens again\" here.");
+                        }
+                    }
+                    if (settled && adopt) Native.SetForegroundWindow(hwnd);   // Preflight was in front when the button was pressed
+                    if (settled) Say($"{g.Name} spans {plan.Target.Width}x{plan.Target.Height}. " + (g.Id == "snowrunner"
                         ? "Window positioned; intro, loading and menu are not verified. A prolonged black screen is under investigation."
                         : "Have a good one — everything goes back when you quit."));
                     var helperExe = SpanHook.ActiveExe;

@@ -291,7 +291,7 @@ namespace Preflight
                 if (installed && m.NeedsWideRow)
                 {
                     if (!f.Plan.Ok) reason = f.Plan.Problems[0];
-                    else if (gf.Running) reason = $"Close {g.Name} first: the wide window is set when the game starts.";
+                    else if (gf.Running && !Session.Adopts(m, true)) reason = $"Close {g.Name} first: the wide resolution is applied when the game starts.";
                     else if (m.Kind == ModeKind.HubTriple && g.Wide != null && gf.ConfigFile == null) reason = g.Wide.MissingHint;
                     enabled = reason == null;
                 }
@@ -369,7 +369,13 @@ namespace Preflight
                 vm.Checks.Add(CheckVM.Note("Triple screen is experimental for this game")
                     .More("Preflight backs up the game's settings and puts them and your monitors back when the game closes, or when you press Stop."));
 
-            if (gf.Running) vm.Checks.Add(CheckVM.Note($"{g.Name} is running right now"));
+            if (gf.Running)
+            {
+                var c = CheckVM.Note($"{g.Name} is running right now");
+                if (installed && f.Plan.Ok && g.Modes.Any(m => Session.Adopts(m, true)))
+                    c.More("Triple screen fits the open game to the three screens, however it was started. If it snaps back to one screen, pick Windowed in its video options and press Ctrl+Alt+F.");
+                vm.Checks.Add(c);
+            }
 
             if (g.HeadTracking)
             {
@@ -664,16 +670,17 @@ namespace Preflight
             // Leftovers from an earlier session are tidied by the session itself, so there is no question about them here.
             if (m.NeedsWideRow && m.Experimental && !Settings.Current.ExperimentalOk.Contains(g.Id))
             {
+                bool open = Session.Adopts(m, g.IsRunning());
                 var steps = new List<string> { "Switch the side monitors to the main screen's height, if needed" };
-                if (g.Wide != null) steps.Add($"Back up {g.Wide.Describe} and write the wide window size");
-                steps.Add("Start the game and spread its window over the three screens");
+                if (g.Wide != null && !open) steps.Add($"Back up {g.Wide.Describe} and write the wide window size");
+                steps.Add(open ? "Spread the open game's window over the three screens" : "Start the game and spread its window over the three screens");
                 var r = Dialog.Ask(this, $"{m.Label} is experimental for {g.Name}",
                     "Everything goes back when the game closes, or when you press Stop. Preflight will:",
                     "Start", "Cancel", DialogKind.Question, remember: "Don't ask again for this game", list: steps);
                 if (r == DialogResultKind.Cancel) return;
                 if (r == DialogResultKind.YesRemember) { Settings.Current.ExperimentalOk.Add(g.Id); Settings.Current.Save(); }
             }
-            if (m.NeedsWideRow && g.Wide != null && !Settings.Current.FirstStepOk.Contains(g.Id))
+            if (m.NeedsWideRow && g.Wide != null && !Session.Adopts(m, g.IsRunning()) && !Settings.Current.FirstStepOk.Contains(g.Id))
             {
                 // Said here, before the game is in front: once it is, Preflight's status line is out of sight.
                 string step = null;
