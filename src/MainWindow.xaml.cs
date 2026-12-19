@@ -770,6 +770,7 @@ namespace Preflight
             _lines.Clear();
             SessionPanel.Visibility = Visibility.Visible;
             SessionBusy.Visibility = Visibility.Visible;
+            RunBar(SessionBusyMove, -180, 1500, 1800);
             CancelButton.Visibility = Visibility.Visible; CancelButton.IsEnabled = true;
             CloseSessionButton.Visibility = Visibility.Collapsed;
             SetSessionLook(glyph, "Accent", "AccentSoft");
@@ -803,6 +804,7 @@ namespace Preflight
 
             _busy = false;
             if (launch != null) LaunchFinished(ok, look, result);
+            StopBar(SessionBusyMove);
             SessionBusy.Visibility = Visibility.Collapsed;
             CancelButton.Visibility = Visibility.Collapsed;
             CloseSessionButton.Visibility = Visibility.Visible;
@@ -822,6 +824,20 @@ namespace Preflight
             }
             return ok;
         }
+
+        /// <summary>
+        /// Slides a progress bar until <see cref="StopBar"/>. Hiding the bar is not enough: WPF goes on drawing an endless
+        /// animation under a collapsed panel (half a CPU core until Preflight closed). 30 steps a second look the same here
+        /// and cost a fraction of a fast monitor's own rate.
+        /// </summary>
+        internal static void RunBar(System.Windows.Media.TranslateTransform bar, double from, double to, double ms)
+        {
+            var slide = new System.Windows.Media.Animation.DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms)) { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever };
+            System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(slide, 30);
+            bar.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, slide);
+        }
+
+        internal static void StopBar(System.Windows.Media.TranslateTransform bar) => bar.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, null);
 
         private void SetSessionLook(string glyph, string colorKey, string softKey)
         {
@@ -1605,8 +1621,7 @@ namespace Preflight
             LaunchHide.Content = "Back to Preflight";
             LaunchBar.Width = 110;
             LaunchBar.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "Accent");
-            LaunchBarMove.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty,
-                new System.Windows.Media.Animation.DoubleAnimation(-110, 380, TimeSpan.FromMilliseconds(1300)) { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
+            RunBar(LaunchBarMove, -110, 380, 1300);
 
             var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
             LaunchOverlay.Visibility = Visibility.Visible;
@@ -1651,7 +1666,7 @@ namespace Preflight
             LaunchStep.Text = startupUnverified ? (stillRunning ? "SnowRunner process detected — loading not confirmed" : "SnowRunner launch requested — loading not confirmed") : lines[Rng.Next(lines.Length)];
             LaunchStep.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "Accent");
             LaunchStep.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(400)));
-            LaunchBarMove.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, null);
+            StopBar(LaunchBarMove);
             LaunchBar.Width = 380;
             LaunchBar.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, startupUnverified ? "Accent" : "Good");
             LaunchHint.Text = stillRunning
@@ -1674,7 +1689,7 @@ namespace Preflight
             if (ok && _launchPlaying) { HideLaunch(); return; }
             if (ok) { _ = LaunchPlayingAsync(_launchVm, stillRunning: false); return; }
             _launchPlaying = true;
-            LaunchBarMove.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, null);
+            StopBar(LaunchBarMove);
             LaunchBar.Width = 380;
             LaunchBar.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, look == "Bad" ? "Bad" : "Muted");
             LaunchStep.Text = look == "Bad" ? "Something went wrong" : "Stopped";
@@ -1695,7 +1710,7 @@ namespace Preflight
         {
             _launchVm = null;
             var a = new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(420));
-            a.Completed += (s, e) => { if (_launchVm == null) { LaunchOverlay.Visibility = Visibility.Collapsed; LaunchBarMove.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, null); } };
+            a.Completed += (s, e) => { if (_launchVm == null) { LaunchOverlay.Visibility = Visibility.Collapsed; StopBar(LaunchBarMove); } };
             LaunchOverlay.BeginAnimation(OpacityProperty, a);
         }
 

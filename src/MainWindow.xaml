@@ -548,16 +548,8 @@
                     </StackPanel>
                     <Grid x:Name="SessionBusy" Height="3" Margin="0,12,0,10" ClipToBounds="True" Background="{DynamicResource Surface2}">
                         <Rectangle Width="180" HorizontalAlignment="Left" Fill="{DynamicResource Accent}" RadiusX="1.5" RadiusY="1.5">
-                            <Rectangle.RenderTransform><TranslateTransform X="-180"/></Rectangle.RenderTransform>
-                            <Rectangle.Triggers>
-                                <EventTrigger RoutedEvent="Loaded">
-                                    <BeginStoryboard>
-                                        <Storyboard RepeatBehavior="Forever">
-                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-180" To="1500" Duration="0:0:1.8"/>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </EventTrigger>
-                            </Rectangle.Triggers>
+                            <!-- Moved from code (RunBar) while a job runs: a storyboard here kept drawing after the panel was hidden. -->
+                            <Rectangle.RenderTransform><TranslateTransform x:Name="SessionBusyMove" X="-180"/></Rectangle.RenderTransform>
                         </Rectangle>
                     </Grid>
                     <Border Background="{DynamicResource Console}" CornerRadius="8" Padding="10,6" Margin="0,4,0,0">

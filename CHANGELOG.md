@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.7.0-beta — 2026-12-19
+
+- **Fixed: Preflight kept using about half a CPU core after a game session.**
+  The moving bar in the session panel went on being drawn after the panel was
+  hidden, from the first session until Preflight was closed. It now stops with
+  the job, and both progress bars move at 30 steps a second instead of the
+  monitor's own rate, which costs far less while they are on screen. Found by
+  measuring an idle Preflight for seven hours, which also showed no growth in
+  memory or Windows handles.
 - **Triple screen on a game that is already open.** Before, Triple screen asked
   to close the game first, so a game started by something else (BeamNG.drive
   from the BeamMP launcher, a server client, a shortcut) could not be spread.

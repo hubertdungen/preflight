@@ -14,8 +14,10 @@
     <Prefer32Bit>false</Prefer32Bit>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <DebugType>embedded</DebugType>
-    <Version>0.6.4</Version>
-    <InformationalVersion>0.6.4-beta</InformationalVersion>
+    <!-- Keeps local folder names (they hold the Windows user name) out of the embedded debug info. -->
+    <PathMap>$(MSBuildProjectDirectory)=/preflight/src</PathMap>
+    <Version>0.7.0</Version>
+    <InformationalVersion>0.7.0-beta</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Preflight</Product>
     <Company>DL Forge</Company>

@@ -947,6 +947,15 @@ namespace Preflight.Core
                 Assert(!Session.Adopts(tool, true), "a companion tool's mode took an open game: its resolution is applied at start");
                 return "Preflight's own mode takes it; a companion tool's mode still asks to close the game";
             });
+            Check("A progress bar stops when its job ends", () =>
+            {
+                var bar = new System.Windows.Media.TranslateTransform(-180, 0);
+                Preflight.MainWindow.RunBar(bar, -180, 1500, 1800);
+                Assert(bar.HasAnimatedProperties, "the bar never moved");
+                Preflight.MainWindow.StopBar(bar);
+                Assert(!bar.HasAnimatedProperties && bar.X == -180, "the animation is still attached: it would keep drawing while hidden");
+                return "no animation is left behind on a hidden bar";
+            });
             Check("SnowRunner camera troubleshooting disable is respected", () =>
             {
                 var dir = Path.Combine(Path.GetTempPath(), "preflight-camera-disabled-" + Guid.NewGuid().ToString("N"));
